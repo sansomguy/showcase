@@ -15,6 +15,8 @@ export default $config({
     };
   },
   async run() {
+    const personalStage = $app.stage === "sansomguy";
+    const hostname = personalStage ? "dev.joshs.au" : "joshs.au";
     const supabaseKey = new sst.Secret("SupabaseKey"); // supabase account has been shutdown and using dynamodb instead
     const notionApiKey = new sst.Secret("NotionApiKey");
 
@@ -43,15 +45,12 @@ export default $config({
     //
 
     const router = new sst.aws.Router("showcaseRouter", {
-      domain:
-        $app.stage === "sansomguy" // personal dev stage
-          ? {
-            name: "dev.joshs.au",
-          }
-          : {
-            name: "joshs.au",
-            redirects: ['www.joshs.au'],
-            aliases: ["*.joshs.au"]
+      domain: personalStage
+        ? { name: hostname }
+        : {
+            name: hostname,
+            redirects: ["www.joshs.au"],
+            aliases: ["*.joshs.au"],
           },
       invalidation: {
         paths: ["/*"],
@@ -62,10 +61,11 @@ export default $config({
       link: [supabaseKey, notionApiKey, dynamoDbBlogPosts, router, email],
       bundle: "./.build",
       handler: "index.handler",
+      runtime: "nodejs24.x",
       url: {
         router: {
           instance: router,
-          domain: 'joshs.au'
+          domain: hostname,
         },
       },
       dev: false,
