@@ -17,16 +17,17 @@ export default $config({
   async run() {
     const personalStage = $app.stage === "sansomguy";
     const hostname = personalStage ? "dev.joshs.au" : "joshs.au";
-    const supabaseKey = new sst.Secret("SupabaseKey"); // supabase account has been shutdown and using dynamodb instead
     const notionApiKey = new sst.Secret("NotionApiKey");
-
-    const email = new sst.aws.Email("showcaseEmailer", {
-      sender: "joshs.au",
-      dmarc: "v=DMARC1; p=quarantine; adkim=s; aspf=s;",
-      dns: sst.aws.dns({
-        zone: "Z045780229AFK28DHDD2",
-      }),
-    });
+    const productionLinks = personalStage
+      ? []
+      : [
+          new sst.Secret("SupabaseKey"),
+          new sst.aws.Email("showcaseEmailer", {
+            sender: "joshs.au",
+            dmarc: "v=DMARC1; p=quarantine; adkim=s; aspf=s;",
+            dns: sst.aws.dns({ zone: "Z045780229AFK28DHDD2" }),
+          }),
+        ];
 
     const dynamoDbBlogPosts = new sst.aws.Dynamo("showcaseBlogPosts", {
       fields: {
@@ -58,7 +59,7 @@ export default $config({
     });
 
     const api = new sst.aws.Function("showcaseApi", {
-      link: [supabaseKey, notionApiKey, dynamoDbBlogPosts, router, email],
+      link: [notionApiKey, dynamoDbBlogPosts, router, ...productionLinks],
       bundle: "./.build",
       handler: "index.handler",
       runtime: "nodejs24.x",
