@@ -44,7 +44,7 @@ export default component$(() => {
     }
   `);
 
-  const darkTheme = useSignal(false);
+  const darkTheme = useSignal<boolean>();
   useContextProvider(DarkThemeContext, darkTheme);
 
   return (
