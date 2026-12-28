@@ -3,11 +3,12 @@ export function formatDate(str: string) {
     const dt = Date.parse(str);
     const formattedDate = new Intl.DateTimeFormat("en-US", {
       year: "numeric",
+      timeZone: "UTC",
       month: "long",
       day: "numeric",
     }).format(dt);
     return formattedDate;
-  } catch (error) {
+  } catch {
     return "N/A";
   }
 }

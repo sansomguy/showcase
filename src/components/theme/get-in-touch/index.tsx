@@ -1,85 +1,111 @@
-import {
-  $,
-  component$,
-  useSignal,
-  useStyles$,
-  useTask$,
-} from "@builder.io/qwik";
+import { createServerFn, useServerFn } from "@tanstack/react-start";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { z } from "zod";
+import "../modal/index.css";
+import "../toast/index.css";
 
-import { Form } from "@builder.io/qwik-city";
-import { useSubscribe } from "~/routes/layout";
-import { shootConfetti } from "../confetti-button/shootConfetti";
-import Modal from "../modal";
-import Toast from "../toast";
+const subscribe = createServerFn({ method: "POST" })
+  .validator(z.email())
+  .handler(() => ({ success: true }));
 
-export default component$(() => {
-  useStyles$(/*css*/ `
-    .get-in-touch  {
-      display: flex;
-      flex-direction: row;
-      justify-content: flex-end;
-    }
-    .get-in-touch button {
-      color: var(--color-text);
-      width: 100%;
-    }
-  `);
-  const subscribeAction = useSubscribe();
+export default function GetInTouch() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const [showToast, setShowToast] = useState(false);
+  const submit = useServerFn(subscribe);
 
-  const showModal = useSignal(false);
+  useEffect(() => {
+    if (!showToast) return;
+    const timer = window.setTimeout(() => setShowToast(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [showToast]);
 
-  useTask$(({ track }) => {
-    track(subscribeAction);
-    if (subscribeAction.isRunning) {
-      return;
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get("email") ?? "");
+    setPending(true);
+    setError(false);
+    try {
+      await submit({ data: email });
+      dialog.current?.close();
+      setShowToast(true);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        void import("canvas-confetti")
+          .then(({ default: confetti }) => {
+            void confetti({
+              spread: 360,
+              particleCount: 120,
+              origin: { x: 0.5, y: 0.35 },
+            });
+          })
+          .catch(() => undefined);
+      }
+    } catch {
+      setError(true);
+    } finally {
+      setPending(false);
     }
-    if (subscribeAction.value?.success) {
-      shootConfetti();
-      showModal.value = false;
-    }
-  });
+  }
 
   return (
     <>
-      <div class="get-in-touch">
-        <button
-          onClick$={$(() => {
-            showModal.value = true;
-          })}
-        >
+      <div className="get-in-touch">
+        <button type="button" onClick={() => dialog.current?.showModal()}>
           Get in touch &nbsp;📪
         </button>
       </div>
-      {!subscribeAction.isRunning && subscribeAction.value?.success ? (
-        <Toast requestRemove$={() => {}}>Thanks for getting in touch! 🎉</Toast>
-      ) : null}
-      {showModal.value ? (
-        <Modal
-          onRequestClose$={() => {
-            showModal.value = false;
-          }}
-        >
-          <h2 style={{ width: "100%" }}>Get in touch</h2>
-          <hr />
-          <a href="mailto:joshwebd@gmail.com">joshwebd@gmail.com</a>
+      {showToast && (
+        <div className="toast toast--reveal" role="status">
+          Thanks for getting in touch! 🎉
+        </div>
+      )}
+      <dialog
+        aria-labelledby="contact-dialog-title"
+        className="modal"
+        ref={dialog}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+      >
+        <div className="modal__header">
+          <button
+            type="button"
+            className="modal__header__close"
+            aria-label="Close"
+            onClick={() => dialog.current?.close()}
+          >
+            X
+          </button>
+        </div>
+        <h2 id="contact-dialog-title" style={{ width: "100%" }}>
+          Get in touch
+        </h2>
+        <hr />
+        <a href="mailto:joshwebd@gmail.com">joshwebd@gmail.com</a>
+        <br />
+        <a href="tel:+61473407664">+61 473 407 664</a>
+        <br />
+        <hr />
+        <form onSubmit={(event) => void onSubmit(event)}>
+          <input
+            id="contact-email"
+            name="email"
+            type="email"
+            placeholder="Your email address"
+            required
+          />
+          <label htmlFor="contact-email">
+            Get <b>me</b> to email <b>you</b> 📧
+          </label>
           <br />
-          <a href="tel:+61473407664">+61 473 407 664</a>
-          <br />
-          <hr />
-
-          {/* {subscribeAction.value?.error ? (
-            <div class="notice">{subscribeAction.value.error}</div>
-          ) : null} */}
-          <Form action={subscribeAction}>
-            <input name="email" type="email" placeholder="Your email address" />
-            <label for="email">
-              Get <b>me</b> to email <b>you</b> 📧
-            </label>
-            <br />
-            <button type="submit">Submit</button>
-          </Form>
-        </Modal>
-      ) : null}
+          <button type="submit" disabled={pending}>
+            Submit
+          </button>
+          {error && <p role="alert">Could not submit. Please try again.</p>}
+        </form>
+      </dialog>
     </>
   );
-});
+}

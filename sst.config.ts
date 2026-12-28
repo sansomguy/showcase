@@ -60,8 +60,8 @@ export default $config({
 
     const api = new sst.aws.Function("showcaseApi", {
       link: [notionApiKey, dynamoDbBlogPosts, router, ...productionLinks],
-      bundle: "./.build",
-      handler: "index.handler",
+      bundle: "./.output",
+      handler: "server/index.handler",
       runtime: "nodejs24.x",
       url: {
         router: {

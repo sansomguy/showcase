@@ -1,5 +1,5 @@
-ignoredBuiltDependencies:
-  - aws-sdk
+packages:
+  - .
 
 onlyBuiltDependencies:
-  - supabase
+  - esbuild

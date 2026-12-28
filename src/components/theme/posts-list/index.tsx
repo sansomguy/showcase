@@ -1,52 +1,27 @@
-import { component$, useStyles$ } from "@builder.io/qwik";
-import { useNavigate } from "@builder.io/qwik-city";
+import { Link } from "@tanstack/react-router";
 import type { BlogPost } from "~/utils/db/blog";
 import { formatDate } from "~/utils/format-date";
-import { NavLink } from "../nav-link";
 
-export default component$((props: { posts: Array<BlogPost> }) => {
-  const navigate = useNavigate();
-  useStyles$(/*css*/ `
-      .posts-list__title {
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-      }
-    `);
+export type PostCard = Pick<
+  BlogPost,
+  "id" | "title" | "href" | "summary" | "created" | "series"
+>;
 
+export default function PostsList({ posts }: { posts: PostCard[] }) {
   return (
-    <articles>
-      {props.posts.map((post) => (
-        <article
-          key={post.id}
-          onClick$={() => {
-            if (isLive(post)) {
-              navigate(post.href);
-            }
-          }}
-        >
-          <strong>
-            {isLive(post) ? (
-              <div class="posts-list__title">
-                <NavLink href={post.href} activeClass="current">
-                  {post.title}
-                </NavLink>
-                {post.series ? <kbd>{post.series}</kbd> : null}
-              </div>
-            ) : (
-              post.title
-            )}
-          </strong>
-
+    <div className="posts-list">
+      {posts.map((post) => (
+        <article key={post.id}>
+          <div className="posts-list__title">
+            <strong>
+              <Link to={post.href}>{post.title}</Link>
+            </strong>
+            {post.series && <kbd>{post.series}</kbd>}
+          </div>
           <p>{post.summary}</p>
           <sub>{formatDate(post.created)}</sub>
         </article>
       ))}
-    </articles>
+    </div>
   );
-});
-
-function isLive(post: BlogPost) {
-  return post.status === "LIVE";
 }

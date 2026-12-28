@@ -1,82 +1,74 @@
-import {
-  $,
-  component$,
-  useOnDocument,
-  useStore,
-  useStyles$,
-} from "@builder.io/qwik";
-import { NavLink } from "../nav-link";
-import styles from "./styles.css?inline";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import "./styles.css";
+import "../theme-switcher/styles.css";
 
-import ThemeSwitcher from "../theme-switcher";
+const links = [
+  { to: "/blog/", label: "Blog" },
+  { to: "/contact/", label: "Contact" },
+  { to: "/experiments/", label: "Experiments" },
+] as const;
 
-export default component$(() => {
-  useStyles$(styles);
-  useStyles$(/*css*/ `
-    .dynamic_menu__top_space {
-      height: 3rem;
-      width: 100%;
-    }
-    @media(max-width: 768px) {
-      .dynamic_menu__top_space {
-        display: none;
-      }
-    }
-  `);
+export default function DynamicMenu() {
+  const [isAtTop, setIsAtTop] = useState(true);
+  const [isScrollingDown, setIsScrollingDown] = useState(false);
+  const [isDark, setIsDark] = useState(false);
 
-  const store = useStore({
-    previousScroll: 0,
-    isScrollingDown: false,
-    isAtTop: true,
-  });
+  useEffect(() => {
+    setIsDark(document.documentElement.classList.contains("dark"));
+    let previousScroll = window.scrollY;
+    const onScroll = () => {
+      const scrollY = window.scrollY;
+      setIsAtTop(scrollY <= 0);
+      setIsScrollingDown(scrollY > 0 && scrollY > previousScroll);
+      previousScroll = scrollY;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
-  useOnDocument(
-    "scroll",
-    $(() => {
-      const scrollDelta = window.scrollY - store.previousScroll;
-      store.previousScroll = window.scrollY;
-
-      if (window.scrollY > 0 && scrollDelta > 0) {
-        store.isScrollingDown = true;
-      } else {
-        store.isScrollingDown = false;
-      }
-
-      if (window.scrollY > 0) {
-        store.isAtTop = false;
-      } else {
-        store.isAtTop = true;
-      }
-    }),
-  );
+  function changeTheme(dark: boolean) {
+    setIsDark(dark);
+    const { classList } = document.documentElement;
+    classList.toggle("dark", dark);
+    classList.toggle("light", !dark);
+  }
 
   return (
     <>
-      <div class="dynamic_menu__top_space"></div>
+      <div className="dynamic_menu__top_space" />
       <div
-        class={`dynamic_menu ${store.isAtTop ? "dynamic_menu--top" : ""} ${store.isScrollingDown ? "dynamic_menu--scrolling-down" : ""}`}
+        className={`dynamic_menu ${isAtTop ? "dynamic_menu--top" : ""} ${isScrollingDown ? "dynamic_menu--scrolling-down" : ""}`}
       >
         <nav>
-          <div class="dynamic_menu__inner">
-            <div class="dynamic_menu__main-links">
-              <NavLink href={"/blog/"} accessKey="current">
-                Blog
-              </NavLink>
-
-              <NavLink href={"/contact/"} activeClass="current">
-                Contact
-              </NavLink>
-
-              <NavLink href={"/experiments/"} activeClass="current">
-                Experiments
-              </NavLink>
+          <div className="dynamic_menu__inner">
+            <div className="dynamic_menu__main-links">
+              {links.map(({ to, label }) => (
+                <Link key={to} to={to} activeProps={{ className: "current" }}>
+                  {label}
+                </Link>
+              ))}
             </div>
-            <div class="dynamic_menu__secondary-links">
-              <ThemeSwitcher />
+            <div className="theme-toggle">
+              <input
+                id="theme-toggle"
+                className="theme-toggle__input"
+                type="checkbox"
+                checked={isDark}
+                aria-label="Dark theme"
+                onChange={(event) => changeTheme(event.currentTarget.checked)}
+              />
+              <label
+                htmlFor="theme-toggle"
+                className="theme-toggle__checkbox"
+                aria-hidden="true"
+              >
+                🌘
+              </label>
             </div>
           </div>
         </nav>
       </div>
     </>
   );
-});
+}

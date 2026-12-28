@@ -84,3 +84,8 @@ lerna-debug.log*
 
 # AWS-lambda
 .serverless
+
+# TanStack Start and Nitro output
+/.output/
+/.nitro/
+/.tanstack/

@@ -1,42 +1,36 @@
-import { marked } from "marked";
-import type {
-  BuiltinLanguage,
-  BundledLanguage,
-  BundledTheme,
-  HighlighterGeneric,
-} from "shiki";
-import { createHighlighter } from "shiki";
+import { Marked } from "marked";
+import { createHighlighterCore } from "shiki/core";
+import { createOnigurumaEngine } from "shiki/engine/oniguruma";
+import css from "shiki/langs/css.mjs";
+import html from "shiki/langs/html.mjs";
+import javascript from "shiki/langs/javascript.mjs";
+import json from "shiki/langs/json.mjs";
+import shellscript from "shiki/langs/shellscript.mjs";
+import typescript from "shiki/langs/typescript.mjs";
 import theme from "shiki/themes/dark-plus.mjs";
 
-let highlighter: HighlighterGeneric<BundledLanguage, BundledTheme>;
+let highlighter: ReturnType<typeof createHighlighterCore> | undefined;
 
 export async function renderToHtml(markdown: string) {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (!highlighter) {
-    highlighter = await createHighlighter({
-      themes: [theme],
-      langs: ["typescript", "javascript", "html", "css", "json"],
-    });
-  }
+  const shiki = await (highlighter ??= createHighlighterCore({
+    themes: [theme],
+      langs: [typescript, javascript, html, css, json, shellscript],
+    engine: createOnigurumaEngine(import("shiki/wasm")),
+  }));
 
-  marked.use({
+  return new Marked({
+    useNewRenderer: true,
     renderer: {
-      code(code) {
-        const codeText = typeof code === "string" ? code : code.text;
-        const shikiCode = highlighter.codeToHtml(codeText, {
-          lang: (code.lang ?? "typescript") as BuiltinLanguage,
+      code({ text, lang }) {
+        const language = lang?.split(/\s+/)[0] || "typescript";
+        const html = shiki.codeToHtml(text, {
+          lang: shiki.getLoadedLanguages().includes(language)
+            ? language
+            : "text",
           theme,
         });
-
-        return /*html*/ `<div style="
-        position: relative;
-        max-width: calc(100vw - 2*var(--layout-padding));
-        margin: auto;
-        overflow-x: auto;">${shikiCode}</div>`;
+        return `<div style="position: relative; max-width: calc(100vw - 2*var(--layout-padding)); margin: auto; overflow-x: auto;">${html}</div>`;
       },
     },
-    async: true,
-  });
-
-  return await marked.parse(markdown);
+  }).parse(markdown);
 }

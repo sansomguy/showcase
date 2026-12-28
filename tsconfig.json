@@ -4,13 +4,11 @@
     "lib": ["es2022", "DOM", "WebWorker", "DOM.Iterable"],
     "jsx": "react-jsx",
     "strict": true,
-    "jsxImportSource": "@builder.io/qwik",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "outDir": "tmp",
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "allowJs": true,
     "paths": {
       "~/*": [
         "./src/*",
@@ -20,5 +18,5 @@
       ]
     }
   },
-  "include": ["./src", "./sst-env.d.ts", "./qwik.env.d.ts"]
+  "include": ["src", "sst-env.d.ts", "vite.config.ts"]
 }

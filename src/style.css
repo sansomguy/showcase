@@ -136,3 +136,25 @@ table {
 a:focus {
   color: var(--visited);
 }
+
+.layout__container {
+  --layout-padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: var(--layout-padding);
+}
+.dynamic_menu__top_space { height: 3rem; width: 100%; }
+@media (max-width: 768px) {
+  .dynamic_menu__top_space { display: none; }
+}
+.blog-category-accent { color: var(--accent); }
+.posts-list article { position: relative; }
+.posts-list__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.posts-list__title a::after { content: ""; position: absolute; inset: 0; }
+.get-in-touch { display: flex; justify-content: flex-end; }
+.get-in-touch button { color: var(--color-text); width: 100%; }

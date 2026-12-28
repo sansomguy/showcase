@@ -1,75 +1,81 @@
-import {
-  component$,
-  useStyles$,
-  useStore,
-  useOnDocument,
-  $,
-  useSignal,
-  useVisibleTask$,
-} from "@builder.io/qwik";
-import styles from "./style.css?inline";
+import { useEffect, useRef } from "react";
+import "./style.css";
 
-export default component$(() => {
-  useStyles$(styles);
-  const squares = useStore(createInitialState());
-  const previousScroll = useSignal(0);
-  const scrollUpdate = useSignal(0);
+const count = 30;
 
-  // eslint-disable-next-line qwik/no-use-visible-task
-  useVisibleTask$(() => {
-    function update(timestamp: number) {
-      const timeUpdate = progressOverTime(timestamp);
-      const latestDestinationPoint = destinationPointFromScroll(
-        scrollUpdate.value,
-      );
-      const updateDelta = timeUpdate + Math.abs(scrollUpdate.value);
-      updateSquares(squares, updateDelta, controlPoint, latestDestinationPoint);
-      scrollUpdate.value = 0;
-      requestAnimationFrame(update);
-    }
-    requestAnimationFrame(update);
-  });
-
-  useOnDocument(
-    "scroll",
-    $((e) => {
-      // check if the document is the target
-      if ((e.target as HTMLElement).nodeType !== Node.DOCUMENT_NODE) {
-        return;
-      }
-
-      const document = e.target as Document;
-      const window = document.defaultView!;
-      const scrollHeight =
+export default function FlyingSquares() {
+  const wrapper = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (
+      !wrapper.current ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const elements = Array.from(wrapper.current.children) as HTMLDivElement[];
+    const squares: Record<string, Square> = Object.fromEntries(
+      elements.map((_, index) => {
+        const square: Square = {
+          id: String(index),
+          x: 0,
+          y: 0,
+          z: 0,
+          opacity: 0,
+          progress: 0,
+          progressRate: 0,
+          initial: { x: 0, y: 0, z: 0, opacity: 0 },
+        };
+        resetSquare(square);
+        return [square.id, square];
+      }),
+    );
+    let previousScroll = window.scrollY;
+    let scrollUpdate = 0;
+    let previousTimestamp: number | undefined;
+    let destinationY = DESTINATION_Y;
+    const onScroll = () => {
+      const available =
         document.documentElement.scrollHeight - window.innerHeight;
-
-      const newScrollTop = window.scrollY || document.documentElement.scrollTop;
-      const scrollDiff = previousScroll.value - newScrollTop;
-      previousScroll.value = newScrollTop;
-      const normalizedDiff = scrollDiff / scrollHeight;
-      scrollUpdate.value = normalizedDiff;
-    }),
-  );
-
+      scrollUpdate =
+        available > 0 ? (previousScroll - window.scrollY) / available : 0;
+      previousScroll = window.scrollY;
+    };
+    let frame = requestAnimationFrame(function update(timestamp) {
+      const timeUpdate = (timestamp - (previousTimestamp ?? timestamp)) / 5000;
+      previousTimestamp = timestamp;
+      destinationY = Math.max(
+        0,
+        Math.min(destinationY - scrollUpdate * 100, 100),
+      );
+      updateSquares(
+        squares,
+        timeUpdate + Math.abs(scrollUpdate),
+        controlPoint,
+        { x: DESTINATION_X, y: destinationY, z: DESTINATION_Z },
+      );
+      scrollUpdate = 0;
+      elements.forEach((element, index) => {
+        const square = squares[index];
+        element.style.left = `${square.initial.x}vw`;
+        element.style.top = `${square.initial.y}vh`;
+        element.style.transform = `perspective(500px) translate(${square.x}vw, ${square.y}vh) scale(${1 - square.progress})`;
+        element.style.opacity = String(square.opacity);
+      });
+      frame = requestAnimationFrame(update);
+    });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
   return (
-    <>
-      {Object.values(squares).map((square) => {
-        return (
-          <div
-            key={`square-${square.id}`}
-            class={`flying-square`}
-            style={{
-              left: `${square.initial.x}vw`,
-              top: `${square.initial.y}vh`,
-              transform: `perspective(500px) translate(${square.x}vw, ${square.y}vh) scale(${1 - square.progress})`,
-              opacity: square.opacity,
-            }}
-          ></div>
-        );
-      })}
-    </>
+    <div ref={wrapper} aria-hidden="true">
+      {Array.from({ length: count }, (_, id) => (
+        <div key={id} className="flying-square" />
+      ))}
+    </div>
   );
-});
+}
 
 const START_MIN_X = 0;
 const START_MAX_X = 30;
@@ -91,31 +97,6 @@ const controlPoint = {
   x: CONTROL_POINT_X,
   y: CONTROL_POINT_Y,
 };
-
-// function controlPointFromMouse(mousePosition: { x: number; y: number }) {
-//   return {
-//     x: CONTROL_POINT_X - mousePosition.x,
-//     y: CONTROL_POINT_Y - mousePosition.y,
-//     z: DESTINATION_Z,
-//   };
-// }
-let currentDestinationY = DESTINATION_Y;
-function destinationPointFromScroll(scrollDelta: number) {
-  return {
-    x: DESTINATION_X,
-    y: (currentDestinationY = Math.max(
-      0,
-      Math.min(currentDestinationY - scrollDelta * 100, 100),
-    )),
-    z: DESTINATION_Z,
-  };
-}
-let previousTimestamp = 0;
-function progressOverTime(timestamp: number) {
-  const diff = timestamp - previousTimestamp;
-  previousTimestamp = timestamp;
-  return diff / 5000;
-}
 
 function updateSquares(
   squares: Record<string, Square>,
@@ -181,29 +162,9 @@ type Square = {
   opacity: number;
   progress: number;
   progressRate: number;
-  sum: number;
 };
 
-function createInitialState() {
-  return Array.from({ length: 30 }, (_, i) => i)
-    .map(
-      (i) =>
-        ({
-          id: i.toString(),
-          initial: {},
-        }) as any,
-    )
-    .map(resetSquare)
-    .reduce(
-      (acc, square) => {
-        acc[square.id] = square;
-        return acc;
-      },
-      {} as Record<string, Square>,
-    );
-}
-
-function resetSquare(square: Square): Square {
+function resetSquare(square: Square) {
   square.initial.x =
     START_MIN_X + Math.floor(Math.random() * START_MAX_X - START_MIN_X);
   square.initial.y =
@@ -220,8 +181,6 @@ function resetSquare(square: Square): Square {
   square.z = 0;
   square.progress = 0;
   square.opacity = 0;
-
-  return square;
 }
 
 function bezier(p1: number, p2: number, p3: number, t: number) {

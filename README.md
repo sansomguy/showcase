@@ -1,50 +1,28 @@
 # Showcase
 
-## Technology Stack
+Josh Sansom's personal site, blog and résumé. The app uses TanStack Start with React, Vite and Nitro. SST manages the Lambda, CloudFront router and DynamoDB resources. Blog posts are read from DynamoDB and the existing Notion sync webhook writes them there.
 
-- QWIK
-- SST (for IAC and deployments)
-- Supabase for free postgres database and auth
-- Leverages the serverless-http and qwik's nodeServerAdapter to deploy the QWIK app to AWS Lambda.
-- Deploys a CDN router in front of the lambda function for BLAZINGLY FAST qwik performance.
+## Run locally
 
-## Folder Structure
+Use Node.js 24 and the pnpm version in `package.json`.
 
-src
+```sh
+pnpm install --frozen-lockfile
+pnpm exec sst install
+pnpm exec sst shell --stage sansomguy -- pnpm exec vite dev
+```
 
-- components
-  - theme (components to help with styling)
-    - [component] (folder for the component name)
-      - index.tsx (the component)
-      - style.css (the component's styles)
-        - [sub-component]
-          - index.tsx (the sub-component)
-          - style.css (the sub-component's styles)
-  - [experiment] (per experiment the components that are unique to it)
-    - [component] (folder for the component name)
-      - index.tsx (the qwik component)
-      - style.css (the component's styles)
-      - index.react.tsx (if there is a react component that is "qwikifyed" with the "qwikify" function)
-- routes (follows the standard qwik route structure)
-- style.css (global styles)
+The SST shell loads the personal stage's linked resources. A correctly configured AWS profile is needed to read the blog and sitemap locally. The contact form still acknowledges submissions without storing them or sending email.
 
-## Local Development
+## Build and deploy
 
-1. `pnpx sst shell [--stage ${environment}]` - by default this uses your local user profile.
-2. Within the new sst shell, `pnpm run dev`. This will allow you to dev in the normal QWIK local dev way but linked to the specified sst stage environment.
+```sh
+pnpm build
+pnpm typecheck
+pnpm lint
+pnpm exec sst diff --stage sansomguy
+```
 
-## Builds & Deployments
+Nitro packages the Lambda and its static assets in `.output`. The caching examples include a build-time prerendered page, a request-time SSR page and a delayed server function. Blog routes read DynamoDB at request time.
 
-1. `pnpx sst shell --stage ${environment}` - by default this uses your local user profile.
-2. Within the new sst shell, `pnpm run build` - this will build the project for the target sst environment.
-
-### Upgrading an existing stage to SST v4
-
-From Node.js 24, run `pnpm install --frozen-lockfile`, then build the Lambda bundle with `pnpm exec sst shell --stage <stage> -- pnpm run build`. Use `prod` for production and `sansomguy` for the personal stage.
-
-Review `pnpm exec sst diff --stage <stage>` before running `pnpm exec sst refresh --stage <stage>`. Refresh migrates the whole stage to Pulumi AWS v7 and is a one-way state change. Add `--dev` to the diff and refresh commands if that stage was deployed with `sst dev`. After refresh succeeds, deploy the stage with SST v4. Follow the [SST migration guide](https://sst.dev/docs/migrate-from-v3/) for details.
-
-## Outstanding Issues
-
-- Ability to build & run the qwik development environment with multiplexer using sst dev
-- Ability to install the sst project structure via `qwik add sst` command.
+After reviewing the diff, use `pnpm deploy:dev` for `dev.joshs.au` or `pnpm deploy:prod` for `joshs.au`. The SST app name stays `showcase-qwik` so these commands use the existing state and resources. For the framework cutover, invalidate the affected CloudFront distribution so cached Qwik HTML and assets are replaced together.
