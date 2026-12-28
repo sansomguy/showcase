@@ -3,6 +3,13 @@ import dotsUrl from "./dots.wasm?url&no-inline";
 import "./style.css";
 
 const dotCount = 30;
+const dotRadius = 5;
+const dotBox = {
+  width: dotRadius * 2,
+  height: dotRadius * 2,
+  left: -dotRadius,
+  top: -dotRadius,
+};
 
 type DotExports = {
   memory: WebAssembly.Memory;
@@ -26,17 +33,17 @@ type DotExports = {
 };
 
 export default function FlyingSquares() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const dotsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const container = dotsRef.current;
+    if (!container) return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let request: AbortController | undefined;
     let stop: (() => void) | undefined;
 
-    function syncMotionPreference() {
+    const syncMotionPreference = () => {
       request?.abort();
       stop?.();
       stop = undefined;
@@ -46,7 +53,7 @@ export default function FlyingSquares() {
       request = controller;
       void loadAnimation(controller.signal)
         .then((exports) => {
-          if (!controller.signal.aborted) stop = animate(canvas!, exports);
+          if (!controller.signal.aborted) stop = animate(container, exports);
         })
         .catch((error: unknown) => {
           if (!controller.signal.aborted) {
@@ -56,7 +63,7 @@ export default function FlyingSquares() {
             );
           }
         });
-    }
+    };
 
     reducedMotion.addEventListener("change", syncMotionPreference);
     syncMotionPreference();
@@ -67,7 +74,13 @@ export default function FlyingSquares() {
     };
   }, []);
 
-  return <canvas className="flying-dots" aria-hidden="true" ref={canvasRef} />;
+  return (
+    <div className="flying-dots" aria-hidden="true" ref={dotsRef}>
+      {Array.from({ length: dotCount }, (_, index) => (
+        <span className="flying-dot" key={index} style={dotBox} />
+      ))}
+    </div>
+  );
 }
 
 async function loadAnimation(signal: AbortSignal) {
@@ -79,22 +92,23 @@ async function loadAnimation(signal: AbortSignal) {
   return instance.exports as WebAssembly.Exports & DotExports;
 }
 
-function animate(canvas: HTMLCanvasElement, exports: DotExports) {
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  const ctx = context;
+function animate(container: HTMLElement, exports: DotExports) {
+  const styles = Array.from(
+    container.children,
+    (dot) => (dot as HTMLElement).style,
+  );
+  const count = styles.length;
 
   exports.__wasm_call_ctors?.();
   const stride = exports.dots_stride();
-  const bytes = dotCount * stride * Float32Array.BYTES_PER_ELEMENT;
+  const bytes = count * stride * Float32Array.BYTES_PER_ELEMENT;
   const ptr = exports.blood_alloc(bytes, 16) >>> 0;
   if (!ptr) throw new Error("Could not allocate particle state");
-  exports.dots_init(ptr, dotCount, Math.floor(Math.random() * 2 ** 32));
-  const dots = new Float32Array(exports.memory.buffer, ptr, dotCount * stride);
+  exports.dots_init(ptr, count, Math.floor(Math.random() * 2 ** 32));
+  const dots = new Float32Array(exports.memory.buffer, ptr, count * stride);
 
-  let width = 0;
-  let height = 0;
-  let color = "";
+  let width = window.innerWidth;
+  let height = window.innerHeight;
   let previousTimestamp: number | undefined;
   let previousScroll = window.scrollY;
   let scrollDelta = 0;
@@ -105,16 +119,6 @@ function animate(canvas: HTMLCanvasElement, exports: DotExports) {
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
-    const scale = Math.min(window.devicePixelRatio, 2);
-    canvas.width = Math.ceil(width * scale);
-    canvas.height = Math.ceil(height * scale);
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  }
-
-  function readTheme() {
-    color = getComputedStyle(document.documentElement)
-      .getPropertyValue("--text")
-      .trim();
   }
 
   function onScroll() {
@@ -162,7 +166,7 @@ function animate(canvas: HTMLCanvasElement, exports: DotExports) {
       pointer && timestamp < pointer.pulseUntil ? 1 : pointer?.hover ? 0.55 : 0;
     destination = exports.dots_step(
       ptr,
-      dotCount,
+      count,
       width,
       height,
       elapsed,
@@ -174,26 +178,19 @@ function animate(canvas: HTMLCanvasElement, exports: DotExports) {
     );
     scrollDelta = 0;
 
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = color;
-    for (let i = 0; i < dotCount * stride; i += stride) {
-      const x = dots[i];
-      const y = dots[i + 1];
-      const radiusX = dots[i + 2];
-      const radiusY = dots[i + 3];
-      ctx.globalAlpha = dots[i + 4];
-      if (radiusX <= 0 || radiusY <= 0) continue;
-      ctx.beginPath();
-      ctx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
-      ctx.fill();
+    for (let index = 0; index < count; index++) {
+      const offset = index * stride;
+      const x = dots[offset];
+      const y = dots[offset + 1];
+      const scaleX = dots[offset + 2] / dotRadius;
+      const scaleY = dots[offset + 3] / dotRadius;
+      styles[index].transform =
+        `translate3d(${x}px, ${y}px, 0) scale(${scaleX}, ${scaleY})`;
+      styles[index].opacity = String(dots[offset + 4]);
     }
     frame = requestAnimationFrame(draw);
   }
 
-  const theme = new MutationObserver(readTheme);
-  theme.observe(document.documentElement, { attributeFilter: ["class"] });
-  resize();
-  readTheme();
   let frame = requestAnimationFrame(draw);
   window.addEventListener("resize", resize);
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -205,7 +202,6 @@ function animate(canvas: HTMLCanvasElement, exports: DotExports) {
 
   return () => {
     cancelAnimationFrame(frame);
-    theme.disconnect();
     window.removeEventListener("resize", resize);
     window.removeEventListener("scroll", onScroll);
     window.removeEventListener("pointermove", onPointerMove);
@@ -213,7 +209,10 @@ function animate(canvas: HTMLCanvasElement, exports: DotExports) {
     window.removeEventListener("pointerout", onPointerOut);
     window.removeEventListener("pointercancel", clearPointer);
     window.removeEventListener("blur", clearPointer);
-    ctx.clearRect(0, 0, width, height);
+    for (const style of styles) {
+      style.transform = "";
+      style.opacity = "";
+    }
     exports.blood_free(ptr, bytes);
   };
 }
