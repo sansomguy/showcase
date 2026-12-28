@@ -1,0 +1,30 @@
+namespace showcase.dots
+
+test "the particle follows the curve and fades" {
+    let dot = sample_dot()
+    advance_dot(mut dot, 800.0, 600.0, 0.0, 0.5, 0.05, 0.0, 0.0, 0.0, 30.0)
+    assert(dot.x == 600.0)
+    assert(dot.radius_x == 2.5)
+    assert(dot.radius_y == 2.5)
+    assert(dot.opacity == 0.0625)
+}
+
+test "touch stretches the dot and it settles after the pointer leaves" {
+    let dot = sample_dot()
+    advance_dot(mut dot, 800.0, 600.0, 0.0, 0.0, 0.05, 200.0, 300.0, 1.0, 48.0)
+    assert(dot.radius_x > 7.0)
+    assert(dot.radius_y < 5.0)
+    assert(dot.opacity > 0.2)
+    let stretched = dot.radius_x
+    advance_dot(mut dot, 800.0, 600.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 30.0)
+    assert(dot.radius_x < stretched)
+    assert(dot.radius_x > 5.0)
+}
+
+priv fn sample_dot() -> Dot {
+    Dot {
+        x: 0.0, y: 0.0, radius_x: 0.0, radius_y: 0.0, opacity: 0.0,
+        origin_x: 0.125, origin_y: 0.25, origin_opacity: 0.125,
+        progress: 0.0, speed: 1.0, morph: 0.0, seed: 1
+    }
+}

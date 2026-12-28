@@ -14,6 +14,12 @@ pnpm exec sst shell --stage sansomguy -- pnpm exec vite dev
 
 The SST shell loads the personal stage's linked resources. A correctly configured AWS profile is needed to read the blog and sitemap locally. The contact form still acknowledges submissions without storing them or sending email.
 
+## Blood animation
+
+The background simulation is in `src/components/theme/flying-squares/blood/dots.blood`. Blood advances the curved motion and calculates each dot's stretch, fade, and recovery when a pointer passes over it or taps nearby. The browser draws the results on a canvas and respects the reduced-motion setting.
+
+The checked-in `dots.wasm` lets the normal site build run with Node alone. To regenerate it, put [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang, and `wasm-ld` on your path. The artifact was built with LLVM 20. Run `pnpm build:blood` after editing the simulation. From the `blood` directory, run `blood test`, `blood check`, and `blood lint` to verify changes. The upstream Blood skill is installed under `.agents/skills/blood` from the same release.
+
 ## Build and deploy
 
 ```sh

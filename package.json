@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "sst shell -- vite dev",
     "build": "vite build",
+    "build:blood": "cd src/components/theme/flying-squares/blood && blood build showcase.dots --emit cdylib --target wasm32-unknown-unknown --opt z -o ../dots.wasm && chmod 644 ../dots.wasm",
     "deploy:dev": "sst deploy --stage sansomguy",
     "deploy:prod": "sst deploy --stage prod",
     "sst:diff": "sst diff",
