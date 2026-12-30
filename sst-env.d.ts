@@ -6,14 +6,29 @@
 
 declare module "sst" {
   export interface Resource {
+    "DraftWorkshop": import("@cloudflare/workers-types").DurableObjectNamespace
+    "GlobalBudget": import("@cloudflare/workers-types").DurableObjectNamespace
+    "LadderRegistry": import("@cloudflare/workers-types").DurableObjectNamespace
+    "LevelSession": import("@cloudflare/workers-types").DurableObjectNamespace
     "NotionApiKey": {
       "type": "sst.sst.Secret"
       "value": string
     }
-    "SupabaseKey": {
+    "OpencodeGoApiKey": {
       "type": "sst.sst.Secret"
       "value": string
     }
+    "QuotaGate": import("@cloudflare/workers-types").DurableObjectNamespace
+    "RiddleCookieSecret": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
+    "RiddleEdgeLimit": import("@cloudflare/workers-types").RateLimit
+    "RiddleInternalSecret": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
+    "RiddleWorker": import("@cloudflare/workers-types").Service
     "showcaseApi": {
       "name": string
       "type": "sst.aws.Function"
@@ -22,11 +37,6 @@ declare module "sst" {
     "showcaseBlogPosts": {
       "name": string
       "type": "sst.aws.Dynamo"
-    }
-    "showcaseEmailer": {
-      "configSet": string
-      "sender": string
-      "type": "sst.aws.Email"
     }
     "showcaseRouter": {
       "type": "sst.aws.Router"

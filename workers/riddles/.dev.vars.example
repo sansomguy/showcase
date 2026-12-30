@@ -1,0 +1,17 @@
+# Copy to workers/riddles/.dev.vars for local wrangler dev (gitignored).
+
+# Enable deterministic offline mock AI responses (set to 0 when using a real key)
+OPENCODE_GO_MOCK=1
+
+# OpenCode Go subscription API key (leave blank when OPENCODE_GO_MOCK=1)
+OPENCODE_GO_API_KEY=
+
+# Optional model override from GET https://opencode.ai/inference/go/v1/models
+OPENCODE_GO_MODEL=kimi-k3.2-flash
+
+# Must match RIDDLE_INTERNAL_SECRET in the Showcase TanStack Start server
+RIDDLE_INTERNAL_SECRET=dev-riddle-internal-secret
+
+# Optional separate secret for signing short-lived WebSocket tickets
+# Falls back to RIDDLE_INTERNAL_SECRET if omitted
+# RIDDLE_WS_TICKET_SECRET=

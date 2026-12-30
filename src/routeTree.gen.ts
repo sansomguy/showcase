@@ -14,7 +14,9 @@ import { Route as ContactRouteImport } from './routes/contact'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as ExperimentsIndexRouteImport } from './routes/experiments.index'
+import { Route as ExperimentsRiddlesRouteImport } from './routes/experiments.riddles'
 import { Route as SeoSitemapDotxmlRouteImport } from './routes/seo.sitemap[.]xml'
+import { Route as ApiRiddlesSplatRouteImport } from './routes/api.riddles.$'
 import { Route as BlogCategoryIndexRouteImport } from './routes/blog.$category.index'
 import { Route as ExperimentsCachingServerProviderRouteImport } from './routes/experiments.caching.server-provider'
 import { Route as ExperimentsCachingSsgRouteImport } from './routes/experiments.caching.ssg'
@@ -48,9 +50,19 @@ const ExperimentsIndexRoute = ExperimentsIndexRouteImport.update({
   path: '/experiments/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ExperimentsRiddlesRoute = ExperimentsRiddlesRouteImport.update({
+  id: '/experiments/riddles',
+  path: '/experiments/riddles',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SeoSitemapDotxmlRoute = SeoSitemapDotxmlRouteImport.update({
   id: '/seo/sitemap.xml',
   path: '/seo/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRiddlesSplatRoute = ApiRiddlesSplatRouteImport.update({
+  id: '/api/riddles/$',
+  path: '/api/riddles/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogCategoryIndexRoute = BlogCategoryIndexRouteImport.update({
@@ -95,9 +107,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/contact': typeof ContactRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/experiments/riddles': typeof ExperimentsRiddlesRoute
   '/seo/sitemap.xml': typeof SeoSitemapDotxmlRoute
   '/blog/': typeof BlogIndexRoute
   '/experiments/': typeof ExperimentsIndexRoute
+  '/api/riddles/$': typeof ApiRiddlesSplatRoute
   '/experiments/caching/server-provider': typeof ExperimentsCachingServerProviderRoute
   '/experiments/caching/ssg': typeof ExperimentsCachingSsgRoute
   '/experiments/caching/ssr': typeof ExperimentsCachingSsrRoute
@@ -110,9 +124,11 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/contact': typeof ContactRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/experiments/riddles': typeof ExperimentsRiddlesRoute
   '/seo/sitemap.xml': typeof SeoSitemapDotxmlRoute
   '/blog': typeof BlogIndexRoute
   '/experiments': typeof ExperimentsIndexRoute
+  '/api/riddles/$': typeof ApiRiddlesSplatRoute
   '/experiments/caching/server-provider': typeof ExperimentsCachingServerProviderRoute
   '/experiments/caching/ssg': typeof ExperimentsCachingSsgRoute
   '/experiments/caching/ssr': typeof ExperimentsCachingSsrRoute
@@ -126,9 +142,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/contact': typeof ContactRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/experiments/riddles': typeof ExperimentsRiddlesRoute
   '/seo/sitemap.xml': typeof SeoSitemapDotxmlRoute
   '/blog/': typeof BlogIndexRoute
   '/experiments/': typeof ExperimentsIndexRoute
+  '/api/riddles/$': typeof ApiRiddlesSplatRoute
   '/experiments/caching/server-provider': typeof ExperimentsCachingServerProviderRoute
   '/experiments/caching/ssg': typeof ExperimentsCachingSsgRoute
   '/experiments/caching/ssr': typeof ExperimentsCachingSsrRoute
@@ -143,9 +161,11 @@ export interface FileRouteTypes {
     | '/'
     | '/contact'
     | '/sitemap.xml'
+    | '/experiments/riddles'
     | '/seo/sitemap.xml'
     | '/blog/'
     | '/experiments/'
+    | '/api/riddles/$'
     | '/experiments/caching/server-provider'
     | '/experiments/caching/ssg'
     | '/experiments/caching/ssr'
@@ -158,9 +178,11 @@ export interface FileRouteTypes {
     | '/'
     | '/contact'
     | '/sitemap.xml'
+    | '/experiments/riddles'
     | '/seo/sitemap.xml'
     | '/blog'
     | '/experiments'
+    | '/api/riddles/$'
     | '/experiments/caching/server-provider'
     | '/experiments/caching/ssg'
     | '/experiments/caching/ssr'
@@ -173,9 +195,11 @@ export interface FileRouteTypes {
     | '/'
     | '/contact'
     | '/sitemap.xml'
+    | '/experiments/riddles'
     | '/seo/sitemap.xml'
     | '/blog/'
     | '/experiments/'
+    | '/api/riddles/$'
     | '/experiments/caching/server-provider'
     | '/experiments/caching/ssg'
     | '/experiments/caching/ssr'
@@ -189,9 +213,11 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ContactRoute: typeof ContactRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ExperimentsRiddlesRoute: typeof ExperimentsRiddlesRoute
   SeoSitemapDotxmlRoute: typeof SeoSitemapDotxmlRoute
   BlogIndexRoute: typeof BlogIndexRoute
   ExperimentsIndexRoute: typeof ExperimentsIndexRoute
+  ApiRiddlesSplatRoute: typeof ApiRiddlesSplatRoute
   ExperimentsCachingServerProviderRoute: typeof ExperimentsCachingServerProviderRoute
   ExperimentsCachingSsgRoute: typeof ExperimentsCachingSsgRoute
   ExperimentsCachingSsrRoute: typeof ExperimentsCachingSsrRoute
@@ -238,11 +264,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExperimentsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/experiments/riddles': {
+      id: '/experiments/riddles'
+      path: '/experiments/riddles'
+      fullPath: '/experiments/riddles'
+      preLoaderRoute: typeof ExperimentsRiddlesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/seo/sitemap.xml': {
       id: '/seo/sitemap.xml'
       path: '/seo/sitemap.xml'
       fullPath: '/seo/sitemap.xml'
       preLoaderRoute: typeof SeoSitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/riddles/$': {
+      id: '/api/riddles/$'
+      path: '/api/riddles/$'
+      fullPath: '/api/riddles/$'
+      preLoaderRoute: typeof ApiRiddlesSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog/$category/': {
@@ -301,9 +341,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ContactRoute: ContactRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ExperimentsRiddlesRoute: ExperimentsRiddlesRoute,
   SeoSitemapDotxmlRoute: SeoSitemapDotxmlRoute,
   BlogIndexRoute: BlogIndexRoute,
   ExperimentsIndexRoute: ExperimentsIndexRoute,
+  ApiRiddlesSplatRoute: ApiRiddlesSplatRoute,
   ExperimentsCachingServerProviderRoute: ExperimentsCachingServerProviderRoute,
   ExperimentsCachingSsgRoute: ExperimentsCachingSsgRoute,
   ExperimentsCachingSsrRoute: ExperimentsCachingSsrRoute,

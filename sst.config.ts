@@ -11,6 +11,7 @@ export default $config({
           region: "ap-southeast-2",
           profile: "default",
         },
+        cloudflare: "6.15.0",
       },
     };
   },
@@ -18,6 +19,9 @@ export default $config({
     const personalStage = $app.stage === "sansomguy";
     const hostname = personalStage ? "dev.joshs.au" : "joshs.au";
     const notionApiKey = new sst.Secret("NotionApiKey");
+    const opencodeGoApiKey = new sst.Secret("OpencodeGoApiKey");
+    const riddleCookieSecret = new sst.Secret("RiddleCookieSecret");
+    const riddleInternalSecret = new sst.Secret("RiddleInternalSecret");
     const productionLinks = personalStage
       ? []
       : [
@@ -28,6 +32,60 @@ export default $config({
             dns: sst.aws.dns({ zone: "Z045780229AFK28DHDD2" }),
           }),
         ];
+
+    const levelSession = new sst.cloudflare.DurableObject("LevelSession", {
+      className: "LevelSession",
+    });
+    const ladderRegistry = new sst.cloudflare.DurableObject("LadderRegistry", {
+      className: "LadderRegistry",
+    });
+    const quotaGate = new sst.cloudflare.DurableObject("QuotaGate", {
+      className: "QuotaGate",
+    });
+    const draftWorkshop = new sst.cloudflare.DurableObject("DraftWorkshop", {
+      className: "DraftWorkshop",
+    });
+    const globalBudget = new sst.cloudflare.DurableObject("GlobalBudget", {
+      className: "GlobalBudget",
+    });
+    const riddleEdgeLimit = new sst.cloudflare.RateLimit("RiddleEdgeLimit", {
+      namespaceId: 1001,
+      limit: 30,
+      period: "10 seconds",
+    });
+
+    const riddleWorker = new sst.cloudflare.Worker("RiddleWorker", {
+      handler: "workers/riddles/src/index.ts",
+      url: true,
+      compatibility: {
+        date: "2026-08-01",
+      },
+      link: [
+        levelSession,
+        ladderRegistry,
+        quotaGate,
+        draftWorkshop,
+        globalBudget,
+        riddleEdgeLimit,
+        opencodeGoApiKey,
+        riddleInternalSecret,
+      ],
+      environment: {
+        OPENCODE_GO_MODEL: "kimi-k3.2-flash",
+      },
+      migrations: [
+        {
+          tag: "v1",
+          newSqliteClasses: [
+            levelSession.className,
+            ladderRegistry.className,
+            quotaGate.className,
+            draftWorkshop.className,
+            globalBudget.className,
+          ],
+        },
+      ],
+    });
 
     const dynamoDbBlogPosts = new sst.aws.Dynamo("showcaseBlogPosts", {
       fields: {
@@ -59,7 +117,15 @@ export default $config({
     });
 
     const api = new sst.aws.Function("showcaseApi", {
-      link: [notionApiKey, dynamoDbBlogPosts, router, ...productionLinks],
+      link: [
+        notionApiKey,
+        dynamoDbBlogPosts,
+        router,
+        riddleWorker,
+        riddleCookieSecret,
+        riddleInternalSecret,
+        ...productionLinks,
+      ],
       bundle: "./.output",
       handler: "server/index.handler",
       runtime: "nodejs24.x",
@@ -76,6 +142,7 @@ export default $config({
       outputs: {
         router: router.url,
         api: api.url,
+        riddleWorker: riddleWorker.url,
       },
     };
   },

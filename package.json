@@ -8,20 +8,25 @@
   "packageManager": "pnpm@10.34.10",
   "type": "module",
   "scripts": {
-    "dev": "sst shell -- vite dev",
+    "dev": "node scripts/sst-with-cf.mjs shell -- vite dev",
+    "dev:riddles-worker": "wrangler dev --config workers/riddles/wrangler.jsonc --port 8787",
     "build": "vite build",
     "build:blood": "cd src/components/theme/flying-squares/blood && blood build showcase.dots --emit cdylib --target wasm32-unknown-unknown --opt z -o ../dots.wasm && chmod 644 ../dots.wasm",
-    "deploy:dev": "sst deploy --stage sansomguy",
-    "deploy:prod": "sst deploy --stage prod",
-    "sst:diff": "sst diff",
-    "sst:shell": "sst shell",
+    "deploy:dev": "node scripts/sst-with-cf.mjs deploy --stage sansomguy",
+    "deploy:prod": "node scripts/sst-with-cf.mjs deploy --stage prod",
+    "sst:diff": "node scripts/sst-with-cf.mjs diff",
+    "sst:secret": "node scripts/sst-with-cf.mjs secret",
+    "sst:shell": "node scripts/sst-with-cf.mjs shell",
     "typecheck": "tsc --noEmit",
+    "typecheck:worker": "tsc --noEmit -p workers/riddles/tsconfig.json",
+    "test:worker": "vitest run --config workers/riddles/vitest.config.ts",
     "lint": "eslint \"src/**/*.ts*\" --ignore-pattern src/routeTree.gen.ts",
     "fmt": "prettier --write .",
     "fmt.check": "prettier --check ."
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1197.0",
+    "@fontsource-variable/fraunces": "^6.0.2",
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@notionhq/client": "^2.3.0",
@@ -37,6 +42,8 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261225.1",
     "@mdx-js/rollup": "^3.1.1",
     "@tsconfig/node24": "^24.0.6",
     "@types/canvas-confetti": "^1.9.0",
@@ -53,6 +60,8 @@
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "typescript": "^5.9.3",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
   }
 }

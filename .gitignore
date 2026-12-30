@@ -89,3 +89,8 @@ lerna-debug.log*
 /.output/
 /.nitro/
 /.tanstack/
+
+# Cloudflare Workers local state & secrets
+.wrangler/
+workers/riddles/.wrangler/
+workers/riddles/.dev.vars

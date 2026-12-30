@@ -1,0 +1,45 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "showcase-riddles-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "vars": {
+    "OPENCODE_GO_MODEL": "kimi-k3.2-flash"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LEVEL_SESSION",
+        "class_name": "LevelSession"
+      },
+      {
+        "name": "LADDER_REGISTRY",
+        "class_name": "LadderRegistry"
+      },
+      {
+        "name": "QUOTA_GATE",
+        "class_name": "QuotaGate"
+      },
+      {
+        "name": "DRAFT_WORKSHOP",
+        "class_name": "DraftWorkshop"
+      },
+      {
+        "name": "GLOBAL_BUDGET",
+        "class_name": "GlobalBudget"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "LevelSession",
+        "LadderRegistry",
+        "QuotaGate",
+        "DraftWorkshop",
+        "GlobalBudget"
+      ]
+    }
+  ]
+}

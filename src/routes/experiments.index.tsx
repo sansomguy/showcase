@@ -11,6 +11,17 @@ function Experiments() {
       <h1>Experiments</h1>
       <article>
         <strong>
+          <Link to="/experiments/riddles/">The Riddle Chamber</Link>
+        </strong>
+        <p>
+          A monochrome, multiplayer riddle game powered by Cloudflare Durable
+          Objects (SQLite + WebSocket Hibernation) and OpenCode Go. Every level
+          keeps a shared durable memory of past challengers and dynamically
+          re-ranks as riddles are solved.
+        </p>
+      </article>
+      <article>
+        <strong>
           <Link to="/experiments/workflows/queues-poc/">
             Supabase Async Workflow Runners
           </Link>
