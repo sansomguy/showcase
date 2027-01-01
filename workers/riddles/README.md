@@ -1,16 +1,20 @@
 # Riddle Chamber Worker (Cloudflare Workers + SQLite Durable Objects)
 
-Backend actor engine for `/experiments/riddles/`. Runs five SQLite-backed Durable Objects with WebSocket Hibernation, Alarm-driven dynamic re-ranking, and atomic IP + cookie quotas protecting your OpenCode Go subscription key.
+Backend actor engine for `/riddles/`. Runs five SQLite-backed Durable Objects with WebSocket Hibernation, Alarm-driven dynamic re-ranking, and atomic IP + cookie quotas protecting your OpenCode Go subscription key.
 
 ## Durable Objects
 
 | Class | Key | Responsibility |
 | --- | --- | --- |
 | `LevelSession` | `level:<riddleId>` | Durable multi-user room, WebSocket Hibernation, grounded Oracle memory, unlimited guesses |
-| `LadderRegistry` | `registry:global` | Dynamic difficulty ranking, 6 starter riddles, DO Alarm rebalancing |
+| `LadderRegistry` | `registry:global` | Difficulty ordering, current levels, completion results, and speed leaderboard |
 | `QuotaGate` | `ip:<hmac(ipPrefix)>` | Rolling 24h ledger (30 tokens/IP, 3 tokens/cookie, 1 new riddle/cookie) |
-| `DraftWorkshop` | `draft:<cookieHash>` | 3-turn AI riddle creation & verification before frontier publishing |
-| `GlobalBudget` | `budget:global` | Rolling 5h/24h circuit breaker matching OpenCode Go windows |
+| `DraftWorkshop` | `draft:<cookieHash>` | Jev validation and publication for post-level contributions |
+| `GlobalBudget` | `budget:global` | Rolling 5h/24h caps on the app's OpenCode Go requests |
+
+Solving or giving up opens an optional contribution. Jev checks the clue and answer through OpenCode Go's System One endpoint and returns Accept, Reject or Review without spending a player's AI tokens. A Review verdict lets the author spend one AI token for a Muse Ember 1.1 assessment and optional wording suggestion. Both models count toward the shared service allowance. Publishing accepted wording uses the daily publication slot. Accepted riddles start at level 2 and enter difficulty rebalancing after 10 visitors.
+
+The speed leaderboard averages players' per-level solve-time percentiles. Giving up reveals the answer privately and scores 95. The ranked timer starts on the server at first entry to a level and survives refreshes. The on-page attempt timer still resets on refresh.
 
 ## Local Development
 
@@ -25,7 +29,7 @@ In a second terminal, run Showcase:
 pnpm exec vite dev
 ```
 
-Visit `http://localhost:5173/experiments/riddles/`.
+Visit `http://localhost:5173/riddles/`.
 
 Use `OPENCODE_GO_MOCK=1` in `.dev.vars` for offline testing. To hit the live OpenCode Go inference endpoint (`https://opencode.ai/inference/go/openai/v1/chat/completions`), set `OPENCODE_GO_MOCK=0` and provide `OPENCODE_GO_API_KEY`.
 

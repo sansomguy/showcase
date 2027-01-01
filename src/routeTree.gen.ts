@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as RiddlesRouteImport } from './routes/riddles'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as ExperimentsIndexRouteImport } from './routes/experiments.index'
@@ -33,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RiddlesRoute = RiddlesRouteImport.update({
+  id: '/riddles',
+  path: '/riddles',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -106,6 +112,7 @@ const BlogCategoryPostsIdRoute = BlogCategoryPostsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/contact': typeof ContactRoute
+  '/riddles': typeof RiddlesRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/experiments/riddles': typeof ExperimentsRiddlesRoute
   '/seo/sitemap.xml': typeof SeoSitemapDotxmlRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/contact': typeof ContactRoute
+  '/riddles': typeof RiddlesRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/experiments/riddles': typeof ExperimentsRiddlesRoute
   '/seo/sitemap.xml': typeof SeoSitemapDotxmlRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/contact': typeof ContactRoute
+  '/riddles': typeof RiddlesRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/experiments/riddles': typeof ExperimentsRiddlesRoute
   '/seo/sitemap.xml': typeof SeoSitemapDotxmlRoute
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/contact'
+    | '/riddles'
     | '/sitemap.xml'
     | '/experiments/riddles'
     | '/seo/sitemap.xml'
@@ -177,6 +187,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/contact'
+    | '/riddles'
     | '/sitemap.xml'
     | '/experiments/riddles'
     | '/seo/sitemap.xml'
@@ -194,6 +205,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/contact'
+    | '/riddles'
     | '/sitemap.xml'
     | '/experiments/riddles'
     | '/seo/sitemap.xml'
@@ -212,6 +224,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ContactRoute: typeof ContactRoute
+  RiddlesRoute: typeof RiddlesRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ExperimentsRiddlesRoute: typeof ExperimentsRiddlesRoute
   SeoSitemapDotxmlRoute: typeof SeoSitemapDotxmlRoute
@@ -241,6 +254,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/riddles': {
+      id: '/riddles'
+      path: '/riddles'
+      fullPath: '/riddles'
+      preLoaderRoute: typeof RiddlesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -340,6 +360,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ContactRoute: ContactRoute,
+  RiddlesRoute: RiddlesRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   ExperimentsRiddlesRoute: ExperimentsRiddlesRoute,
   SeoSitemapDotxmlRoute: SeoSitemapDotxmlRoute,

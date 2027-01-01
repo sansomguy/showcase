@@ -2,6 +2,9 @@ import { DurableObject } from "cloudflare:workers";
 import {
   AiUnavailableError,
   generateRiddle,
+  validateContribution,
+  reviewContribution,
+  type ContributionInput,
   verifyRiddle,
 } from "../ai/opencode-go";
 import {
@@ -77,6 +80,32 @@ export type PublishResult =
       draft: DraftState;
       quota?: QuotaStatus;
     };
+
+type ContributionAssessment = {
+  verdict: "accept" | "review" | "reject";
+  message: string;
+  suggestedPrompt?: string;
+};
+
+type StoredAssessment = {
+  key: string;
+  assessment: ContributionAssessment;
+  reviewed: boolean;
+};
+
+const CONTRIBUTION_ASSESSMENT_KEY = "contributionAssessment";
+const JEV_FEEDBACK = {
+  accept: "The clues fit your answer. Your riddle is ready to publish.",
+  review:
+    "The answer could fit. Deeper review can help explain the connection or suggest clearer wording.",
+  reject:
+    "Revise the clues so they point to your answer without giving it away.",
+};
+
+export type ContributionResult =
+  | { ok: true; rank: number }
+  | { ok: true; assessment: ContributionAssessment }
+  | { ok: false; status: number; message: string };
 
 export class DraftWorkshop extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -522,6 +551,7 @@ export class DraftWorkshop extends DurableObject<Env> {
         authorHandle,
         authorCookieHash: cookieHash,
       });
+      if (rank === null) throw new Error("Riddle registration failed.");
       await this.getLevelStub(riddleId).initLevel({
         riddleId,
         prompt,
@@ -548,6 +578,177 @@ export class DraftWorkshop extends DurableObject<Env> {
         draft: await this.getDraft(),
         quota: await quotaGate.getStatus(cookieHash),
       };
+    }
+  }
+
+  private async checkContribution(
+    cookieHash: string,
+    ipHash: string,
+    input: ContributionInput & { action: "check" | "review" },
+  ): Promise<Exclude<ContributionResult, { rank: number }>> {
+    const quota = this.getQuotaStub(ipHash);
+    const reservation =
+      input.action === "review"
+        ? await quota.reserveToken(cookieHash, "verify")
+        : null;
+    if (reservation && !reservation.ok) {
+      return {
+        ok: false,
+        status: 429,
+        message: "Your browser or network is out of AI tokens for today.",
+      };
+    }
+    const budget = this.getBudgetStub();
+    const request = {
+      ...input,
+      sessionId: `riddles-draft-${cookieHash.slice(0, 16)}`,
+    };
+    let completed = false;
+    try {
+      if (!(await budget.consume()).ok) {
+        return {
+          ok: false,
+          status: 429,
+          message: "Riddle validation has reached its shared allowance.",
+        };
+      }
+      let assessment: ContributionAssessment;
+      if (input.action === "review") {
+        const review = await reviewContribution(this.env, request);
+        assessment = {
+          verdict: review.valid ? "accept" : "reject",
+          message: review.message,
+          suggestedPrompt: review.suggestedPrompt ?? undefined,
+        };
+      } else {
+        const verdict = await validateContribution(this.env, request);
+        assessment = { verdict, message: JEV_FEEDBACK[verdict] };
+      }
+      if (reservation) await quota.commitToken(reservation.reservationId);
+      completed = true;
+      return { ok: true, assessment };
+    } catch {
+      return {
+        ok: false,
+        status: 503,
+        message: "Riddle validation is unavailable. Try again or skip.",
+      };
+    } finally {
+      if (reservation && !completed) {
+        await quota.refundToken(reservation.reservationId);
+      }
+    }
+  }
+
+  async contribute(
+    cookieHash: string,
+    ipHash: string,
+    afterRiddleId: string,
+    input: ContributionInput & { action: "check" | "review" | "publish" },
+  ): Promise<ContributionResult> {
+    const registry = this.getRegistryStub();
+    const pending = await registry.getPendingCompletion(cookieHash);
+    if (pending?.riddleId !== afterRiddleId) {
+      return {
+        ok: false,
+        status: 409,
+        message: "This level’s contribution step has already closed.",
+      };
+    }
+
+    const quotaGate = this.getQuotaStub(ipHash);
+    const riddleId = crypto.randomUUID();
+    const claim = await quotaGate.claimRiddleCreation(cookieHash, riddleId);
+    if (!claim.ok) {
+      return {
+        ok: false,
+        status: 429,
+        message:
+          claim.reason === "cookie_riddle_limit"
+            ? "You can publish one riddle per day. You can still continue."
+            : "Your network reached its daily publication limit. You can still continue.",
+      };
+    }
+
+    let published = false;
+    try {
+      const { prompt, canonicalAnswer } = input;
+      const key = JSON.stringify([afterRiddleId, prompt, canonicalAnswer]);
+      const stored = await this.ctx.storage.get<StoredAssessment>(
+        CONTRIBUTION_ASSESSMENT_KEY,
+      );
+      const previous = stored?.key === key ? stored : undefined;
+      const { action } = input;
+      if (action !== "publish") {
+        if (action === "review") {
+          // A retry can recover a completed review without another model call.
+          if (previous?.reviewed)
+            return { ok: true, assessment: previous.assessment };
+          if (previous?.assessment.verdict !== "review") {
+            return {
+              ok: false,
+              status: 409,
+              message: "Check this wording before requesting a deeper review.",
+            };
+          }
+        }
+        const result = await this.checkContribution(cookieHash, ipHash, {
+          ...input,
+          action,
+        });
+        if (result.ok) {
+          await this.ctx.storage.put<StoredAssessment>(
+            CONTRIBUTION_ASSESSMENT_KEY,
+            {
+              key,
+              assessment: result.assessment,
+              reviewed: action === "review",
+            },
+          );
+        }
+        return result;
+      }
+      if (previous?.assessment.verdict !== "accept") {
+        return {
+          ok: false,
+          status: 409,
+          message: "Get this wording accepted before publishing it.",
+        };
+      }
+
+      const authorHandle = formatAuthorHandle(cookieHash);
+      await this.getLevelStub(riddleId).initLevel({
+        riddleId,
+        prompt,
+        canonicalAnswer,
+        acceptedAliases: [],
+        authorHandle,
+        currentRank: 2,
+      });
+      const rank = await registry.registerNewRiddle({
+        riddleId,
+        titlePreview: buildTitlePreview(input.prompt),
+        authorHandle,
+        authorCookieHash: cookieHash,
+        afterRiddleId,
+      });
+      if (rank === null) {
+        return {
+          ok: false,
+          status: 409,
+          message: "This level’s contribution step has already closed.",
+        };
+      }
+      published = true;
+      return { ok: true, rank };
+    } catch {
+      return {
+        ok: false,
+        status: 503,
+        message: "Could not publish the riddle. Try again or skip.",
+      };
+    } finally {
+      if (!published) await quotaGate.releaseRiddleCreation(riddleId);
     }
   }
 }

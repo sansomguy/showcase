@@ -44,7 +44,8 @@ function buildLinePath(xs: number[], ys: number[], maxSec: number): string {
 }
 
 function buildTickSecs(maxSec: number): number[] {
-  const step = maxSec <= 60 ? 15 : maxSec <= 150 ? 30 : maxSec <= 300 ? 60 : 120;
+  const step =
+    maxSec <= 60 ? 15 : maxSec <= 150 ? 30 : maxSec <= 300 ? 60 : 120;
   const ticks: number[] = [];
   for (let s = 0; s <= maxSec; s += step) {
     ticks.push(s);
@@ -77,9 +78,11 @@ export function TimelineDistribution({
     ? (data.peaks.find((peak) => peak.id === selectedPeakId) ?? null)
     : null;
 
-  const playheadPct = Math.min(100, Math.max(0, (displaySec / data.maxSec) * 100));
-  const playheadY =
-    BASE_Y - sampleTotalHeightAt(data, displaySec) * PLOT_H;
+  const playheadPct = Math.min(
+    100,
+    Math.max(0, (displaySec / data.maxSec) * 100),
+  );
+  const playheadY = BASE_Y - sampleTotalHeightAt(data, displaySec) * PLOT_H;
   const playheadYPct = (playheadY / VIEW_H) * 100;
 
   const ticks = useMemo(() => buildTickSecs(data.maxSec), [data.maxSec]);
@@ -111,25 +114,13 @@ export function TimelineDistribution({
 
         <div className="rc-compare-block">
           {data.comparison.medianSolveSec !== null ? (
-            <div className="rc-compare-primary">
-              <span>MEDIAN {formatShortSec(data.comparison.medianSolveSec)}</span>
-              {data.comparison.fasterThanPct !== null ? (
-                <span>
-                  {" · "}FASTER THAN {data.comparison.fasterThanPct}%
-                </span>
-              ) : null}
-            </div>
+            <>
+              Median{" "}
+              <strong>{formatShortSec(data.comparison.medianSolveSec)}</strong>
+            </>
           ) : (
-            <div className="rc-compare-primary">
-              NO SOLVES RECORDED YET
-            </div>
+            "No solves yet"
           )}
-          <div className="rc-compare-sub">
-            {solvedElapsedMs !== null
-              ? `${data.comparison.solveCount} solve${data.comparison.solveCount === 1 ? "" : "s"} in distribution`
-              : data.comparison.activeClusterLabel ??
-                "Timer resets on page refresh"}
-          </div>
         </div>
       </div>
 
@@ -141,6 +132,12 @@ export function TimelineDistribution({
             preserveAspectRatio="none"
             aria-hidden="true"
           >
+            <defs>
+              <linearGradient id="rc-density" x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="#70dbff" stopOpacity=".27" />
+                <stop offset="1" stopColor="#5a41ec" stopOpacity=".04" />
+              </linearGradient>
+            </defs>
             {/* Elapsed time veil sweeping left -> live playhead */}
             <rect
               className="rc-veil-rect"
@@ -242,17 +239,6 @@ export function TimelineDistribution({
             aria-hidden="true"
           />
 
-          {/* Median label */}
-          {medianPct !== null ? (
-            <span
-              className="rc-median-tag"
-              style={{ left: `${medianPct}%` }}
-              aria-hidden="true"
-            >
-              MED {formatShortSec(data.comparison.medianSolveSec!)}
-            </span>
-          ) : null}
-
           {/* Clickable multi-modal peak buttons */}
           {data.peaks.map((peak) => {
             const xPct = Math.min(
@@ -317,7 +303,10 @@ export function TimelineDistribution({
               Guesses
             </span>
             <span className="rc-legend-item">
-              <span className="rc-swatch rc-swatch--oracle" aria-hidden="true" />
+              <span
+                className="rc-swatch rc-swatch--oracle"
+                aria-hidden="true"
+              />
               Oracle
             </span>
             <span className="rc-legend-item">
@@ -325,16 +314,20 @@ export function TimelineDistribution({
               Solves
             </span>
           </div>
-          <span className="rc-legend-hint">
-            {data.peaks.length > 0
-              ? "Click a peak to inspect clustered interactions"
-              : "Interactions will cluster here as challengers play"}
-          </span>
+          {data.comparison.fasterThanPct !== null && (
+            <span className="rc-legend-hint">
+              Faster than {data.comparison.fasterThanPct}%
+            </span>
+          )}
         </div>
       </div>
 
       {selectedPeak ? (
-        <div className="rc-peak-tray" role="region" aria-label="Clustered interactions">
+        <div
+          className="rc-peak-tray"
+          role="region"
+          aria-label="Clustered interactions"
+        >
           <div className="rc-peak-tray-header">
             <div>
               <span className="rc-mono rc-peak-tray-title">
@@ -356,7 +349,11 @@ export function TimelineDistribution({
             </button>
           </div>
 
-          <div className="rc-filter-row" role="tablist" aria-label="Filter peak by category">
+          <div
+            className="rc-filter-row"
+            role="tablist"
+            aria-label="Filter peak by category"
+          >
             {(
               [
                 ["all", `All (${selectedPeak.counts.total})`],
@@ -371,9 +368,7 @@ export function TimelineDistribution({
                 role="tab"
                 aria-selected={categoryFilter === key}
                 className={`rc-filter-pill ${categoryFilter === key ? "rc-filter-pill--active" : ""}`}
-                disabled={
-                  key !== "all" && selectedPeak.counts[key] === 0
-                }
+                disabled={key !== "all" && selectedPeak.counts[key] === 0}
                 onClick={() => setCategoryFilter(key)}
               >
                 {label}
@@ -389,7 +384,9 @@ export function TimelineDistribution({
               >
                 <div className="rc-cluster-meta">
                   <span>
-                    {item.isSelf ? `YOU · ${item.actorHandle}` : item.actorHandle}
+                    {item.isSelf
+                      ? `YOU · ${item.actorHandle}`
+                      : item.actorHandle}
                   </span>
                   <span>
                     {categoryLabel(item.category).toUpperCase()} ·{" "}

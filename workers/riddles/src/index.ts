@@ -35,9 +35,14 @@ const GenerateBodySchema = z.object({
 });
 
 const VerifyBodySchema = z.object({
-  prompt: z.string().min(10).max(600),
-  canonicalAnswer: z.string().min(1).max(60),
+  prompt: z.string().trim().min(10).max(600),
+  canonicalAnswer: z.string().trim().min(1).max(60),
 });
+const ContributionBodySchema = VerifyBodySchema.extend({
+  action: z.enum(["check", "review", "publish"]),
+  authorContext: z.string().trim().max(400).optional(),
+});
+
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -203,22 +208,68 @@ export default {
       const registry = getRegistry(env);
       const { activeRiddleId, progress } =
         await registry.getPlayerProgress(cookieHash);
-      const [activeLevel, quota, draft, globalBudget] = await Promise.all([
-        activeRiddleId
-          ? getLevel(env, activeRiddleId).getSnapshot(cookieHash)
-          : null,
-        getQuota(env, ipHash).getStatus(cookieHash),
-        getDraft(env, cookieHash).getDraft(),
-        getBudget(env).getStatus(),
-      ]);
+      const level = activeRiddleId ? getLevel(env, activeRiddleId) : null;
+      const [activeLevel, quota, globalBudget, completion, leaderboard, draft] =
+        await Promise.all([
+          level?.getSnapshot(cookieHash) ?? null,
+          getQuota(env, ipHash).getStatus(cookieHash),
+          getBudget(env).getStatus(),
+          level?.getPendingResult(cookieHash) ?? null,
+          registry.getSpeedLeaderboard(cookieHash),
+          getDraft(env, cookieHash).getDraft(),
+        ]);
       return json({
         activeLevel,
         progress,
         quota,
-        draft,
         globalBudget,
+        completion,
+        leaderboard,
+        draft,
         aiMockMode: env.OPENCODE_GO_MOCK === "1",
       });
+    }
+
+    const resultAction = path.match(
+      /^\/internal\/levels\/([A-Za-z0-9-]+)\/(give-up|continue|contribute)$/,
+    );
+    if (resultAction && request.method === "POST") {
+      const [, riddleId, action] = resultAction;
+      const registry = getRegistry(env);
+      if (action === "continue") {
+        await registry.dismissContribution(cookieHash, riddleId);
+        return json({ ok: true });
+      }
+      if (action === "contribute") {
+        const parsed = await readJsonBody(request, ContributionBodySchema);
+        if (!parsed.ok) return parsed.response;
+        const result = await getDraft(env, cookieHash).contribute(
+          cookieHash,
+          ipHash,
+          riddleId,
+          parsed.data,
+        );
+        const [quota, globalBudget] = await Promise.all([
+          getQuota(env, ipHash).getStatus(cookieHash),
+          getBudget(env).getStatus(),
+        ]);
+        return json(
+          { ...result, quota, globalBudget },
+          result.ok ? 200 : result.status,
+        );
+      }
+      if (!(await registry.canAccessLevel(cookieHash, riddleId))) {
+        return json({ ok: false, message: "This level is locked." }, 403);
+      }
+      const completion = await getLevel(env, riddleId).giveUp(cookieHash);
+      if (!completion)
+        return json(
+          { ok: false, message: "This level is no longer active." },
+          409,
+        );
+      const { progress } = await registry.getPlayerProgress(cookieHash);
+      const leaderboard = await registry.getSpeedLeaderboard(cookieHash);
+      return json({ ok: true, completion, progress, leaderboard });
     }
 
     const guessMatch = path.match(/^\/internal\/levels\/([A-Za-z0-9-]+)\/guess$/);
@@ -246,13 +297,21 @@ export default {
         const status =
           result.error === "level_not_found"
             ? 404
+            : result.error === "level_locked"
+              ? 403
             : result.error === "rate_limited"
               ? 429
               : 400;
         return json(result, status);
       }
       const { progress } = await registry.getPlayerProgress(cookieHash);
-      return json({ ...result, progress });
+      const leaderboard =
+        result.completion && (await registry.getSpeedLeaderboard(cookieHash));
+      return json({
+        ...result,
+        progress,
+        ...(leaderboard ? { leaderboard } : {}),
+      });
     }
 
     const hintMatch = path.match(/^\/internal\/levels\/([A-Za-z0-9-]+)\/hint$/);

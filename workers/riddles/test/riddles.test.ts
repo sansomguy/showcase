@@ -2,6 +2,7 @@ import {
   env as rawEnv,
   reset,
   runDurableObjectAlarm,
+  runInDurableObject,
   SELF,
 } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,9 +17,11 @@ import type {
   Env,
   GuessResult,
   HintResult,
+  LevelCompletion,
   LevelSnapshot,
   PlayerProgress,
   QuotaStatus,
+  SpeedLeaderboard,
 } from "../src/types";
 
 const env = rawEnv as unknown as Env;
@@ -80,6 +83,8 @@ interface CapturedRequest {
   body: {
     model: string;
     reasoning_effort?: string;
+    state?: string;
+    questions?: Record<string, { type: string }>;
     max_tokens: number;
     messages: Array<{ role: string; content: string }>;
   };
@@ -89,6 +94,14 @@ let capturedAiRequests: CapturedRequest[] = [];
 let nextAiHandler: (req: CapturedRequest) => Response;
 
 function defaultAiResponse(req: CapturedRequest): Response {
+  if (req.url.endsWith("/systemone/v1/systemone")) {
+    const invalid = req.body.state?.includes("too vague");
+    return Response.json({
+      answers: {
+        verdict: { type: "choice", choice: invalid ? "reject" : "accept" },
+      },
+    });
+  }
   const sys = req.body.messages[0]?.content ?? "";
   if (sys.includes("co-creating")) {
     return new Response(
@@ -281,7 +294,24 @@ describe("Riddle Chamber Worker & Durable Objects", () => {
     const win = (await winRes.json()) as GuessResult;
     expect(win.ok && win.correct && !win.alreadySolved).toBe(true);
 
-    // Next bootstrap automatically advances to Level 2
+    // The optional contribution remains available after a refresh.
+    const pending = (await (await bffFetch("/internal/bootstrap")).json()) as {
+      activeLevel: LevelSnapshot;
+      completion: LevelCompletion;
+    };
+    expect(pending.activeLevel.riddleId).toBe("seed-1");
+    expect(pending.completion.outcome).toBe("solved");
+    expect(pending.completion.answer).toBeUndefined();
+    expect(
+      (await bffFetch("/internal/levels/seed-2/give-up", { method: "POST" }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await bffFetch("/internal/levels/seed-1/continue", { method: "POST" }))
+        .status,
+    ).toBe(200);
+    expect(capturedAiRequests).toHaveLength(0);
+
     const nextBoot = (await (await bffFetch("/internal/bootstrap")).json()) as {
       activeLevel: LevelSnapshot;
       progress: PlayerProgress;
@@ -300,6 +330,303 @@ describe("Riddle Chamber Worker & Durable Objects", () => {
     expect(solvedEvent).toBeDefined();
     expect(solvedEvent?.body.toLowerCase()).not.toContain("shadow");
     expect(solvedEvent?.body.toLowerCase()).not.toContain("shadoe");
+  });
+
+  it("reveals a skipped answer privately and uses server solve times and a fixed skip score", async () => {
+    const registry =
+      resolveWorkerEnv(env).LADDER_REGISTRY.getByName("registry:global");
+    for (const player of ["fast", "slow", "skip"]) {
+      await bffFetch("/internal/bootstrap", { cookieHash: player });
+    }
+    await runInDurableObject(registry, (_instance, state) => {
+      const now = Date.now();
+      state.storage.sql.exec(
+        "UPDATE current_levels SET started_at = ? WHERE cookie_hash = 'fast'",
+        now - 1000,
+      );
+      state.storage.sql.exec(
+        "UPDATE current_levels SET started_at = ? WHERE cookie_hash = 'slow'",
+        now - 20_000,
+      );
+    });
+    await bffFetch("/internal/bootstrap", { cookieHash: "slow" });
+    for (const [cookieHash, elapsedMs] of [
+      ["fast", 90_000],
+      ["slow", 1],
+    ] as const) {
+      const response = await bffFetch("/internal/levels/seed-1/guess", {
+        method: "POST",
+        cookieHash,
+        body: { guess: "shadow", elapsedMs },
+      });
+      expect(response.status).toBe(200);
+    }
+
+    const skip = await bffFetch("/internal/levels/seed-1/give-up", {
+      method: "POST",
+      cookieHash: "skip",
+    });
+    expect(skip.status).toBe(200);
+    const response = (await skip.json()) as {
+      completion: LevelCompletion;
+      leaderboard: SpeedLeaderboard;
+    };
+    expect(response.completion).toMatchObject({
+      outcome: "skipped",
+      answer: "shadow",
+      elapsedMs: null,
+    });
+    expect(response.leaderboard.leaders.map(({ handle }) => handle)).toEqual([
+      "Player #FAST",
+      "Player #SLOW",
+      "Player #SKIP",
+    ]);
+    expect(response.leaderboard.player).toMatchObject({
+      skipped: 1,
+      solved: 0,
+      percentile: 95,
+    });
+
+    const viewer = (await (
+      await bffFetch("/internal/bootstrap", { cookieHash: "viewer" })
+    ).json()) as {
+      completion: LevelCompletion | null;
+      activeLevel: LevelSnapshot;
+    };
+    expect(viewer.completion).toBeNull();
+    expect(
+      viewer.activeLevel.events.filter(
+        (event) =>
+          event.kind === "solved" && !event.actorHandle.startsWith("Echo"),
+      ),
+    ).toHaveLength(2);
+    const retry = (await (
+      await bffFetch("/internal/levels/seed-1/guess", {
+        method: "POST",
+        cookieHash: "skip",
+        body: { guess: "shadow" },
+      })
+    ).json()) as GuessResult;
+    expect(retry.ok && retry.completion?.outcome).toBe("skipped");
+    await bffFetch("/internal/levels/seed-1/continue", {
+      method: "POST",
+      cookieHash: "skip",
+    });
+    const next = (await (
+      await bffFetch("/internal/bootstrap", { cookieHash: "skip" })
+    ).json()) as { activeLevel: LevelSnapshot };
+    expect(next.activeLevel.riddleId).toBe("seed-2");
+  });
+
+  it("validates a post-level contribution with Jev before publishing it at an early rank", async () => {
+    const path = "/internal/levels/seed-1/contribute";
+    const good = {
+      prompt: "What has keys, no locks, and plays a tune?",
+      canonicalAnswer: "piano",
+      action: "check",
+    };
+    expect((await bffFetch(path, { method: "POST", body: good })).status).toBe(
+      409,
+    );
+    expect(capturedAiRequests).toHaveLength(0);
+    expect(
+      (await bffFetch("/internal/levels/seed-1/give-up", { method: "POST" }))
+        .status,
+    ).toBe(200);
+    const registry =
+      resolveWorkerEnv(env).LADDER_REGISTRY.getByName("registry:global");
+    const originalSize = (await registry.getLadder()).length;
+
+    nextAiHandler = () => Response.json({ answers: {} });
+    expect((await bffFetch(path, { method: "POST", body: good })).status).toBe(
+      503,
+    );
+    nextAiHandler = defaultAiResponse;
+    const rejected = await bffFetch(path, {
+      method: "POST",
+      body: { ...good, prompt: "This is too vague to have a sensible answer." },
+    });
+    expect(rejected.status).toBe(200);
+    expect(await rejected.json()).toMatchObject({
+      ok: true,
+      assessment: { verdict: "reject" },
+      quota: { cookieTokensUsed: 0, ipTokensUsed: 0 },
+    });
+    expect(await registry.getLadder()).toHaveLength(originalSize);
+
+    const accepted = await bffFetch(path, { method: "POST", body: good });
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({
+      ok: true,
+      assessment: { verdict: "accept" },
+      quota: { cookieTokensUsed: 0, ipTokensUsed: 0 },
+    });
+    expect(await registry.getLadder()).toHaveLength(originalSize);
+    const published = await bffFetch(path, {
+      method: "POST",
+      body: { ...good, action: "publish" },
+    });
+    expect(await published.json()).toMatchObject({ ok: true, rank: 2 });
+    expect(capturedAiRequests.at(-1)).toMatchObject({
+      url: "https://opencode.test/inference/go/systemone/v1/systemone",
+      body: {
+        model: "jev-1.16",
+        state: JSON.stringify({
+          riddle: good.prompt,
+          proposedAnswer: good.canonicalAnswer,
+        }),
+      },
+    });
+    expect((await registry.getLadder())[1].titlePreview).toBe(good.prompt);
+    await registry.rebalanceNow();
+    expect((await registry.getLadder())[1].titlePreview).toBe(good.prompt);
+    expect((await bffFetch(path, { method: "POST", body: good })).status).toBe(
+      409,
+    );
+    const author = (await (await bffFetch("/internal/bootstrap")).json()) as {
+      activeLevel: LevelSnapshot;
+      completion: LevelCompletion | null;
+      quota: QuotaStatus;
+    };
+    expect(author.completion).toBeNull();
+    expect(author.activeLevel.riddleId).toBe("seed-2");
+    expect(author.quota.cookieTokensUsed).toBe(0);
+
+    await bffFetch("/internal/levels/seed-1/give-up", {
+      method: "POST",
+      cookieHash: "challenger",
+    });
+    await bffFetch("/internal/levels/seed-1/continue", {
+      method: "POST",
+      cookieHash: "challenger",
+    });
+    const challenger = (await (
+      await bffFetch("/internal/bootstrap", { cookieHash: "challenger" })
+    ).json()) as { activeLevel: LevelSnapshot };
+    expect(challenger.activeLevel.prompt).toBe(good.prompt);
+  });
+
+  it("reviews a regional clue with Muse and publishes the original only on confirmation", async () => {
+    const path = "/internal/levels/seed-1/contribute";
+    const original = {
+      prompt:
+        "You cant see me until i show red. Push me the wrong way and you wont see anything.",
+      canonicalAnswer: "light switch",
+      authorContext: "The red plastic marking is exposed when the light is on.",
+    };
+    const suggestedPrompt =
+      "I show a red mark when the room lights up. Flip me back and everything goes dark.";
+    await bffFetch("/internal/levels/seed-1/give-up", { method: "POST" });
+
+    nextAiHandler = (req) => {
+      if (req.url.endsWith("/systemone/v1/systemone")) {
+        return Response.json({
+          answers: { verdict: { type: "choice", choice: "review" } },
+        });
+      }
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                valid: true,
+                message: "The red marking is a plausible clue.",
+                suggestedPrompt,
+              }),
+            },
+          },
+        ],
+      });
+    };
+    const submit = (action: "check" | "review" | "publish", input = original) =>
+      bffFetch(path, { method: "POST", body: { ...input, action } });
+    expect((await submit("publish")).status).toBe(409);
+    expect((await submit("review")).status).toBe(409);
+    expect(capturedAiRequests).toHaveLength(0);
+
+    const check = await submit("check");
+    expect(await check.json()).toMatchObject({
+      ok: true,
+      assessment: { verdict: "review" },
+      quota: { cookieTokensUsed: 0, ipTokensUsed: 0 },
+      globalBudget: { used5h: 1 },
+    });
+    expect(capturedAiRequests.map((req) => req.body.model)).toEqual([
+      "jev-1.16",
+    ]);
+    expect((await submit("publish")).status).toBe(409);
+    const edited = { ...original, prompt: suggestedPrompt };
+    expect((await submit("review", edited)).status).toBe(409);
+    expect(capturedAiRequests).toHaveLength(1);
+
+    const review = await submit("review");
+    expect(await review.json()).toMatchObject({
+      ok: true,
+      assessment: { verdict: "accept", suggestedPrompt },
+      quota: { cookieTokensUsed: 1, ipTokensUsed: 1 },
+      globalBudget: { used5h: 2 },
+    });
+    expect(capturedAiRequests.map((req) => req.body.model)).toEqual([
+      "jev-1.16",
+      "muse-ember-1.1",
+    ]);
+    expect(capturedAiRequests[1].body.messages[1].content).toContain(
+      original.authorContext,
+    );
+
+    const retry = await submit("review");
+    expect(await retry.json()).toMatchObject({
+      ok: true,
+      assessment: { verdict: "accept", suggestedPrompt },
+      quota: { cookieTokensUsed: 1, ipTokensUsed: 1 },
+      globalBudget: { used5h: 2 },
+    });
+    expect((await submit("publish", edited)).status).toBe(409);
+    const published = await submit("publish");
+    expect(await published.json()).toMatchObject({
+      ok: true,
+      rank: 2,
+      quota: { cookieTokensUsed: 1, ipTokensUsed: 1 },
+    });
+    expect(capturedAiRequests).toHaveLength(2);
+  });
+
+  it("allows a Jev check with no daily tokens and blocks the paid review", async () => {
+    const identity = { ipHash: "ip-exhausted", cookieHash: "author" };
+    const quota = resolveWorkerEnv(env).QUOTA_GATE.getByName(
+      `ip:${identity.ipHash}`,
+    );
+    for (let i = 0; i < 3; i++) {
+      const reservation = await quota.reserveToken(identity.cookieHash, "hint");
+      if (!reservation.ok) throw new Error("Could not set up spent tokens");
+      await quota.commitToken(reservation.reservationId);
+    }
+    await bffFetch("/internal/levels/seed-1/give-up", {
+      ...identity,
+      method: "POST",
+    });
+    nextAiHandler = () => Response.json({
+      answers: { verdict: { type: "choice", choice: "review" } },
+    });
+    const submit = (action: "check" | "review") =>
+      bffFetch("/internal/levels/seed-1/contribute", {
+        ...identity,
+        method: "POST",
+        body: {
+          prompt: "You cannot see me until I show red.",
+          canonicalAnswer: "light switch",
+          action,
+        },
+      });
+    const checked = await submit("check");
+    expect(checked.status).toBe(200);
+    expect(await checked.json()).toMatchObject({
+      assessment: { verdict: "review" },
+      quota: { cookieTokensUsed: 3, cookieTokensRemaining: 0, ipTokensUsed: 3 },
+      globalBudget: { used5h: 1 },
+    });
+    expect((await submit("review")).status).toBe(429);
+    expect(capturedAiRequests.map((request) => request.body.model)).toEqual(["jev-1.16"]);
   });
 
   it("enforces atomic 3/cookie and 30/IP quotas, handles bursts, and refunds on 5xx", async () => {
@@ -553,6 +880,15 @@ describe("Riddle Chamber Worker & Durable Objects", () => {
     await seed6.submitGuess("historian", "thunder", 9500);
 
     // Solve Level 6 (silence) with 18 unique challengers
+    await runInDurableObject(registry, (_instance, state) => {
+      for (let i = 0; i < 18; i++) {
+        state.storage.sql.exec(
+          "INSERT INTO current_levels (cookie_hash, riddle_id, started_at) VALUES (?, 'seed-6', ?)",
+          `solver-${i}`,
+          Date.now(),
+        );
+      }
+    });
     for (let i = 0; i < 18; i++) {
       const res = await seed6.submitGuess(`solver-${i}`, "silence", 25_000 + i * 500);
       expect(res.ok).toBe(true);

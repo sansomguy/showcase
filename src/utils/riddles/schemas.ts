@@ -10,17 +10,21 @@ export const HintBodySchema = z.object({
   elapsedMs: z.number().int().min(0).max(3_600_000).optional(),
 });
 
-export const DraftGenerateBodySchema = z.object({
-  theme: z.string().max(120).optional(),
-  instruction: z.string().max(280).optional(),
-  currentPrompt: z.string().max(600).optional(),
-  currentAnswer: z.string().max(60).optional(),
-});
-
 export const DraftVerifyBodySchema = z.object({
   prompt: z.string().trim().min(10).max(600),
   canonicalAnswer: z.string().trim().min(1).max(60),
 });
+export const ContributionBodySchema = DraftVerifyBodySchema.extend({
+  action: z.enum(["check", "review", "publish"]),
+  authorContext: z.string().trim().max(400).optional(),
+});
+export type ContributionInput = z.infer<typeof ContributionBodySchema>;
+
+export interface ContributionAssessment {
+  verdict: "reject" | "review" | "accept";
+  message: string;
+  suggestedPrompt?: string;
+}
 
 export type EventKind =
   | "guess_wrong"
@@ -112,37 +116,6 @@ export interface GlobalBudgetStatus {
   nextResetAt: number | null;
 }
 
-export interface DraftVerification {
-  valid: boolean;
-  clarityScore: number;
-  feedback: string;
-  acceptedAliases: string[];
-}
-
-export interface DraftTurn {
-  seq: number;
-  mode: "generate" | "verify";
-  userInput: string;
-  aiFeedback: string;
-  promptSnapshot: string;
-  answerSnapshot: string;
-  valid: boolean;
-  createdAt: number;
-}
-
-export interface DraftState {
-  turnCount: number;
-  maxTurns: number;
-  turnsRemaining: number;
-  prompt: string;
-  canonicalAnswer: string;
-  acceptedAliases: string[];
-  isVerified: boolean;
-  lastVerification: DraftVerification | null;
-  turns: DraftTurn[];
-  updatedAt: number | null;
-}
-
 export interface WsConnectionInfo {
   wsUrl: string;
   wsTicket: string;
@@ -152,7 +125,8 @@ export interface BootstrapPayload {
   activeLevel: LevelSnapshot | null;
   progress: PlayerProgress;
   quota: QuotaStatus;
-  draft: DraftState;
+  completion: LevelCompletion | null;
+  leaderboard: SpeedLeaderboard;
   globalBudget: GlobalBudgetStatus;
   aiMockMode: boolean;
   ws: WsConnectionInfo | null;
@@ -168,6 +142,8 @@ export type GuessResponsePayload =
       stats: LevelStats;
       participant: ParticipantState;
       progress?: PlayerProgress;
+      completion?: LevelCompletion;
+      leaderboard?: SpeedLeaderboard;
     }
   | {
       ok: false;
@@ -198,34 +174,6 @@ export type HintResponsePayload =
       globalBudget?: GlobalBudgetStatus;
     };
 
-export type DraftActionResponsePayload =
-  | { ok: true; draft: DraftState; quota: QuotaStatus }
-  | {
-      ok: false;
-      error: string;
-      message: string;
-      draft: DraftState;
-      quota?: QuotaStatus;
-      globalBudget?: GlobalBudgetStatus;
-    };
-
-export type DraftPublishResponsePayload =
-  | {
-      ok: true;
-      riddleId: string;
-      rank: number;
-      draft: DraftState;
-      quota: QuotaStatus;
-      progress: PlayerProgress;
-    }
-  | {
-      ok: false;
-      error: string;
-      message: string;
-      draft: DraftState;
-      quota?: QuotaStatus;
-    };
-
 export type WsServerMessage =
   | { type: "presence"; count: number }
   | { type: "event"; event: ChamberEvent }
@@ -236,3 +184,44 @@ export type WsServerMessage =
   | { type: "guess_result"; result: GuessResponsePayload }
   | { type: "hint_result"; result: HintResponsePayload }
   | { type: "error"; message: string };
+
+export interface LevelCompletion {
+  riddleId: string;
+  outcome: "solved" | "skipped";
+  elapsedMs: number | null;
+  answer?: string;
+}
+
+export interface SpeedRank {
+  rank: number;
+  handle: string;
+  percentile: number;
+  solved: number;
+  skipped: number;
+}
+
+export interface SpeedLeaderboard {
+  leaders: SpeedRank[];
+  player: SpeedRank | null;
+}
+
+export type LevelActionResponse =
+  | {
+      ok: true;
+      completion?: LevelCompletion;
+      progress?: PlayerProgress;
+      leaderboard?: SpeedLeaderboard;
+      rank?: number;
+    }
+  | {
+      ok: true;
+      assessment: ContributionAssessment;
+      quota: QuotaStatus;
+      globalBudget: GlobalBudgetStatus;
+    }
+  | {
+      ok: false;
+      message: string;
+      quota?: QuotaStatus;
+      globalBudget?: GlobalBudgetStatus;
+    };

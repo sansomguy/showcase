@@ -3,6 +3,7 @@ import {
   HeadContent,
   Outlet,
   Scripts,
+  useRouterState,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
@@ -45,6 +46,12 @@ function Document({ children }: { children: ReactNode }) {
 }
 
 function Layout() {
+  const standalone = useRouterState({
+    select: (state) =>
+      state.matches.some((match) => match.routeId === "/riddles"),
+  });
+  if (standalone) return <Outlet />;
+
   return (
     <>
       <div className="layout__container">

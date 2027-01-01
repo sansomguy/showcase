@@ -20,9 +20,11 @@ The background simulation is in `src/components/theme/flying-squares/blood/dots.
 
 The checked-in `dots.wasm` lets the normal site build run with Node alone. To regenerate it, put [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang, and `wasm-ld` on your path. The artifact was built with LLVM 20. Run `pnpm build:blood` after editing the simulation. From the `blood` directory, run `blood test`, `blood check`, and `blood lint` to verify changes. The upstream Blood skill is installed under `.agents/skills/blood` from the same release.
 
-## Riddle Chamber (`/experiments/riddles/`)
+## Riddle Chamber (`/riddles/`)
 
-A monochrome multiplayer riddle game backed by a Cloudflare Worker and five SQLite Durable Objects (`workers/riddles/`). Local development runs completely offline with mock AI mode until a Cloudflare account token is configured for Phase 3 deployment:
+A multiplayer arcade game backed by a Cloudflare Worker and five SQLite Durable Objects (`workers/riddles/`). The old `/experiments/riddles/` route redirects here. Blood generates the landscape mesh and animation state for the WebGL shaders in `src/components/riddles/arcade/`. Run `pnpm build:arcade` with the Blood toolchain above to refresh the checked-in Wasm module.
+
+To run locally with mock AI, use the following commands.
 
 ```sh
 cp workers/riddles/.dev.vars.example workers/riddles/.dev.vars

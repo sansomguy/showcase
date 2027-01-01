@@ -214,10 +214,12 @@ export type GuessResult =
       event: ChamberEvent | null;
       stats: LevelStats;
       participant: ParticipantState;
+      completion?: LevelCompletion;
     }
   | {
       ok: false;
-      error: "invalid_guess" | "rate_limited" | "level_not_found";
+      error:
+        "invalid_guess" | "rate_limited" | "level_not_found" | "level_locked";
       message: string;
     };
 
@@ -248,4 +250,24 @@ export interface RankChangeNotification {
   riddleId: string;
   oldRank: number;
   newRank: number;
+}
+
+export interface LevelCompletion {
+  riddleId: string;
+  outcome: "solved" | "skipped";
+  elapsedMs: number | null;
+  answer?: string;
+}
+
+export interface SpeedRank {
+  rank: number;
+  handle: string;
+  percentile: number;
+  solved: number;
+  skipped: number;
+}
+
+export interface SpeedLeaderboard {
+  leaders: SpeedRank[];
+  player: SpeedRank | null;
 }

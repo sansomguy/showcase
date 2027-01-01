@@ -129,9 +129,11 @@ export default $config({
       bundle: "./.output",
       handler: "server/index.handler",
       runtime: "nodejs24.x",
+      timeout: "60 seconds",
       url: {
         router: {
           instance: router,
+          readTimeout: "60 seconds",
           domain: hostname,
         },
       },

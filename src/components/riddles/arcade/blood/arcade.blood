@@ -1,0 +1,62 @@
+namespace showcase.arcade
+
+/// Each vertex carries a screen position and depth. Adjacent cells share
+/// sample coordinates so the triangle edges join even across a jagged ridge.
+@repr(C)
+@derive(Copy)
+pub struct Vertex {
+    x: f32
+    height: f32
+    depth: f32
+}
+
+@overflow(wrap)
+priv fn random(x: u32, seed: u32) -> f32 {
+    let n = x * 374761393 + seed * 668265263
+    n = (n ^ (n >> 13)) * 1274126177
+    (n >> 8).to_f32() / 16777216.0
+}
+
+priv fn ridge(col: u32, row: u32, columns: u32, rows: u32) -> Vertex {
+    let depth = row.to_f32() / rows.to_f32()
+    let x = (col.to_f32() + random(col, row + 11) * 0.64) / columns.to_f32()
+    let coarse = col / 6
+    let mix = (col % 6).to_f32() / 6.0
+    let peak = random(coarse, 21) * (1.0 - mix) + random(coarse + 1, 21) * mix
+    let detail = random(col, row + 1) * 0.24 + random(col, 8) * 0.22
+    let altitude = (0.2 + peak * 0.6 + detail) * (1.0 - depth)
+    Vertex { x: x * 2.1 - 1.05, height: altitude, depth: depth }
+}
+
+@export("arcade_mesh")
+pub fn mesh(mut output: [Vertex], columns: u32, rows: u32) {
+    for j in 0..rows.to_u64() {
+        for i in 0..columns.to_u64() {
+            let start = (j * columns.to_u64() + i) * 6
+            let x = i.to_u32()
+            let y = j.to_u32()
+            let a = ridge(x, y, columns, rows)
+            let b = ridge(x + 1, y, columns, rows)
+            let c = ridge(x, y + 1, columns, rows)
+            let d = ridge(x + 1, y + 1, columns, rows)
+            output[start] = a
+            output[start + 1] = b
+            output[start + 2] = c
+            output[start + 3] = c
+            output[start + 4] = b
+            output[start + 5] = d
+        }
+    }
+}
+
+/// Shared uniforms: grid travel, camera displacement, click energy and clock.
+@export("arcade_step")
+pub fn step(mut state: [f32], elapsed: f32, target: f32, impulse: f32) {
+    let dt = std.num.clamp(elapsed, 0.0, 0.08)
+    let energy = std.num.max(state[2] * (1.0 - dt * 3.0), impulse)
+    state[0] += dt * (0.25 + 1.6 * energy)
+    if state[0] >= 1.0 { state[0] -= 1.0 }
+    state[1] += (target - state[1]) * dt * 3.5
+    state[2] = energy
+    state[3] += dt
+}

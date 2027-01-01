@@ -64,7 +64,7 @@ export async function proxyRiddleRequest(
       method: opts.method,
       headers: upstreamHeaders,
       body: serializedBody,
-      signal: AbortSignal.timeout(18_000),
+      signal: AbortSignal.timeout(workerPath.endsWith("/contribute") ? 55_000 : 18_000),
     });
   } catch {
     return new Response(

@@ -1,5 +1,7 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { CornerDownLeft, Eye, Flag, ChevronRight } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import type {
+  LevelCompletion,
   LevelSnapshot,
   PlayerProgress,
   QuotaStatus,
@@ -11,7 +13,6 @@ interface RiddleMonolithProps {
   progress: PlayerProgress;
   quota: QuotaStatus;
   globalPaused: boolean;
-  wsConnected: boolean;
   oracleThinkingBy: string | null;
   liveElapsedMs: number;
   solvedElapsedMs: number | null;
@@ -21,8 +22,11 @@ interface RiddleMonolithProps {
   submittingHint: boolean;
   onSubmitGuess: (guess: string) => Promise<void>;
   onAskOracle: (question: string) => Promise<void>;
-  onAdvanceLevel: () => void;
-  onOpenForge: () => void;
+  completion: LevelCompletion | null;
+  actionError: string | null;
+  givingUp: boolean;
+  onGiveUp: () => Promise<void>;
+  children?: ReactNode;
 }
 
 export function RiddleMonolith({
@@ -30,7 +34,6 @@ export function RiddleMonolith({
   progress,
   quota,
   globalPaused,
-  wsConnected,
   oracleThinkingBy,
   liveElapsedMs,
   solvedElapsedMs,
@@ -40,32 +43,26 @@ export function RiddleMonolith({
   submittingHint,
   onSubmitGuess,
   onAskOracle,
-  onAdvanceLevel,
-  onOpenForge,
+  completion,
+  actionError,
+  givingUp,
+  onGiveUp,
+  children,
 }: RiddleMonolithProps) {
   const [guess, setGuess] = useState("");
   const [question, setQuestion] = useState("");
   const [oracleOpen, setOracleOpen] = useState(false);
-
-  const depth =
-    level.stats.totalLevels > 1
-      ? Math.min(
-          1,
-          Math.max(0, (level.currentRank - 1) / (level.stats.totalLevels - 1)),
-        )
-      : 0;
+  const [confirmGiveUp, setConfirmGiveUp] = useState(false);
 
   const canSpendToken =
     quota.cookieTokensRemaining > 0 &&
     quota.ipTokensRemaining > 0 &&
     !globalPaused;
 
-  const solvedHere = solvedElapsedMs !== null;
-
   const handleGuessSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const value = guess.trim();
-    if (!value || submittingGuess) return;
+    if (!value || submittingGuess || givingUp) return;
     setGuess("");
     await onSubmitGuess(value);
   };
@@ -73,7 +70,8 @@ export function RiddleMonolith({
   const handleHintSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const value = question.trim();
-    if (value.length < 3 || submittingHint || !canSpendToken) return;
+    if (value.length < 3 || submittingHint || givingUp || !canSpendToken)
+      return;
     setQuestion("");
     await onAskOracle(value);
   };
@@ -86,54 +84,28 @@ export function RiddleMonolith({
         : "";
 
   return (
-    <article
-      className={`rc-monolith ${stateClass}`}
-      style={{ "--rc-depth": depth.toFixed(2) } as CSSProperties}
-    >
-      <div className="rc-monolith-meta">
-        <span>
-          LVL {String(level.currentRank).padStart(2, "0")} /{" "}
-          {String(level.stats.totalLevels).padStart(2, "0")} · BY{" "}
-          {level.authorHandle}
-        </span>
-        <span className="rc-presence">
-          <span className="rc-presence-dot" aria-hidden="true" />
-          {level.stats.activePresence} HERE · {wsConnected ? "LIVE" : "HTTP"}
-        </span>
-      </div>
-
+    <article className={`rc-monolith ${stateClass}`}>
       <p className="rc-verse">{level.prompt}</p>
+      <p className="rc-byline">{level.authorHandle}</p>
 
-      <TimelineDistribution
-        events={level.events}
-        currentHandle={level.participant.handle}
-        liveElapsedMs={liveElapsedMs}
-        solvedElapsedMs={solvedElapsedMs}
-        playerAttemptTimesMs={playerAttemptTimesMs}
-      />
-
-      {solvedHere ? (
+      {completion || progress.allCompleted ? (
         <div className="rc-solved-bar">
           <p className="rc-solved-text">
-            {lastFeedback?.text ?? "Chamber cleared."}
+            {completion?.outcome === "skipped" ? (
+              <>
+                The answer was <strong>{completion.answer}</strong>. This level
+                scores 95.
+              </>
+            ) : completion ? (
+              <>
+                Riddle solved. Ranked time{" "}
+                {((completion.elapsedMs ?? 0) / 1000).toFixed(1)}s.
+              </>
+            ) : (
+              "All levels complete."
+            )}
           </p>
-          {progress.allCompleted ? (
-            <button
-              type="button"
-              className="rc-btn-primary"
-              onClick={onOpenForge}
-            >
-              All Cleared · Forge a Riddle
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="rc-btn-primary"
-              onClick={onAdvanceLevel}
-            >
-              Next Level →
-            </button>
-          )}
+          {children}
         </div>
       ) : (
         <>
@@ -141,20 +113,24 @@ export function RiddleMonolith({
             className="rc-guess-form"
             onSubmit={(e) => void handleGuessSubmit(e)}
           >
-            <input
-              type="text"
-              value={guess}
-              maxLength={120}
-              placeholder="Your answer…"
-              aria-label="Riddle guess"
-              onChange={(e) => setGuess(e.target.value)}
-            />
+            <label className="rc-input">
+              <ChevronRight aria-hidden="true" />
+              <input
+                type="text"
+                value={guess}
+                maxLength={120}
+                placeholder="Your answer…"
+                aria-label="Riddle guess"
+                onChange={(e) => setGuess(e.target.value)}
+              />
+            </label>
             <button
               type="submit"
               className="rc-btn-primary"
-              disabled={!guess.trim() || submittingGuess}
+              disabled={!guess.trim() || submittingGuess || givingUp}
             >
-              {submittingGuess ? "Checking…" : "Answer"}
+              {submittingGuess ? "Checking…" : "Submit"}{" "}
+              <CornerDownLeft size={19} />
             </button>
           </form>
 
@@ -166,18 +142,48 @@ export function RiddleMonolith({
 
           <div className="rc-oracle-box">
             <div className="rc-oracle-toggle">
-              <span className="rc-oracle-caption">
-                Unlimited guesses · {level.participant.handle}
-              </span>
               <button
                 type="button"
                 className="rc-btn-ghost rc-btn-xs"
+                disabled={givingUp}
                 onClick={() => setOracleOpen((prev) => !prev)}
               >
-                {oracleOpen ? "Close Oracle" : "Ask Oracle (1 Token)"}
+                <Eye size={18} />
+                {oracleOpen ? "Close Oracle" : "Ask Oracle"}
+                {!oracleOpen && <small>1 token</small>}
               </button>
+              {confirmGiveUp ? (
+                <div className="rc-contribution-actions">
+                  <span className="rc-oracle-caption">
+                    Reveal the answer and score 95 for this level?
+                  </span>
+                  <button
+                    type="button"
+                    className="rc-btn-ghost rc-btn-xs"
+                    disabled={givingUp || submittingGuess || submittingHint}
+                    onClick={() => void onGiveUp()}
+                  >
+                    {givingUp ? "Revealing…" : "Reveal and give up"}
+                  </button>
+                  <button
+                    type="button"
+                    className="rc-btn-ghost rc-btn-xs"
+                    disabled={givingUp}
+                    onClick={() => setConfirmGiveUp(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="rc-btn-ghost rc-btn-xs"
+                  onClick={() => setConfirmGiveUp(true)}
+                >
+                  <Flag size={16} /> Give up
+                </button>
+              )}
             </div>
-
             {oracleThinkingBy ? (
               <p className="rc-thinking">
                 {oracleThinkingBy} is consulting the Oracle…
@@ -194,7 +200,7 @@ export function RiddleMonolith({
                   maxLength={280}
                   placeholder="Ask the Oracle without naming the answer…"
                   aria-label="Question for the Oracle"
-                  disabled={!canSpendToken || submittingHint}
+                  disabled={!canSpendToken || submittingHint || givingUp}
                   onChange={(e) => setQuestion(e.target.value)}
                 />
                 <div className="rc-oracle-actions">
@@ -212,6 +218,7 @@ export function RiddleMonolith({
                     disabled={
                       !canSpendToken ||
                       submittingHint ||
+                      givingUp ||
                       question.trim().length < 3
                     }
                   >
@@ -223,6 +230,18 @@ export function RiddleMonolith({
           </div>
         </>
       )}
+      {actionError ? (
+        <p className="rc-feedback" role="alert">
+          {actionError}
+        </p>
+      ) : null}
+      <TimelineDistribution
+        events={level.events}
+        currentHandle={level.participant.handle}
+        liveElapsedMs={liveElapsedMs}
+        solvedElapsedMs={solvedElapsedMs}
+        playerAttemptTimesMs={playerAttemptTimesMs}
+      />
     </article>
   );
 }

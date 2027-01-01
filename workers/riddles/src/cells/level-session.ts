@@ -14,6 +14,7 @@ import type {
   GuessResult,
   HintResult,
   LevelSnapshot,
+  LevelCompletion,
   LevelStats,
   ParticipantState,
   SocketAttachment,
@@ -471,76 +472,75 @@ export class LevelSession extends DurableObject<Env> {
 
     const aliases = JSON.parse(meta.accepted_aliases) as string[];
     const correct = matchesAnswer(cleaned, meta.canonical_answer, aliases);
-    const alreadySolved = participant.solved_at !== null;
-    const attempts = Number(participant.guess_count) + 1;
+    const existing = await registry.getCompletion(cookieHash, meta.riddle_id);
 
-    if (alreadySolved) {
-      const stats = await this.readStats(meta);
+    if (participant.solved_at !== null || existing) {
       return {
         ok: true,
-        correct,
+        correct: existing ? existing.outcome === "solved" : correct,
         alreadySolved: true,
-        attempts: Number(participant.guess_count),
+        attempts: participant.guess_count,
         event: null,
-        stats,
+        stats: await this.readStats(meta),
         participant: toParticipantState(participant),
+        completion: existing
+          ? this.revealCompletion(existing, meta)
+          : undefined,
       };
     }
 
-    this.ctx.storage.sql.exec(
-      `UPDATE participants SET guess_count = ? WHERE cookie_hash = ?`,
-      attempts,
-      cookieHash,
-    );
-
-    let event: ChamberEvent;
-    let stats: LevelStats;
-    const safeElapsed = clampElapsedMs(elapsedMs);
-
+    let completion: LevelCompletion | undefined;
     if (correct) {
-      // NEVER record the winning answer string in public level_events
-      this.ctx.storage.sql.exec(
-        `UPDATE participants SET solved_at = ? WHERE cookie_hash = ?`,
-        now,
+      const finished = await registry.finishLevel(
         cookieHash,
-      );
-      event = this.insertEvent(
+        meta.riddle_id,
         "solved",
-        participant.handle,
-        `cracked the riddle in ${attempts} attempt${attempts === 1 ? "" : "s"}.`,
-        safeElapsed,
-        now,
       );
-      const updated = await registry.recordSolve(meta.riddle_id, cookieHash);
-      stats = {
-        ...updated,
-        activePresence: this.ctx.getWebSockets().length,
-      };
-      this.broadcast({ type: "event", event });
-      this.broadcast({ type: "stats", stats });
-    } else {
-      event = this.insertEvent(
-        "guess_wrong",
-        participant.handle,
-        cleaned,
-        safeElapsed,
-        now,
-      );
-      const updated = await registry.recordGuess(meta.riddle_id);
-      stats = {
-        ...updated,
-        activePresence: this.ctx.getWebSockets().length,
-      };
-      this.broadcast({ type: "event", event });
-      this.broadcast({ type: "stats", stats });
+      if (!finished) {
+        return {
+          ok: false,
+          error: "level_locked",
+          message: "Complete the current level before advancing.",
+        };
+      }
+      completion = this.revealCompletion(finished.result, meta);
+      if (!finished.inserted) {
+        return {
+          ok: true,
+          correct: completion.outcome === "solved",
+          alreadySolved: true,
+          attempts: participant.guess_count,
+          event: null,
+          stats: await this.readStats(meta),
+          participant: toParticipantState(participant),
+          completion,
+        };
+      }
     }
 
-    const updatedParticipant: ParticipantState = {
-      handle: participant.handle,
-      guessCount: attempts,
-      hintsUsed: Number(participant.hints_used),
-      solvedAt: correct ? now : null,
-    };
+    const updated = this.ctx.storage.sql
+      .exec<ParticipantRow>(
+        `UPDATE participants SET guess_count = guess_count + 1, solved_at = COALESCE(solved_at, ?)
+       WHERE cookie_hash = ? RETURNING *`,
+        correct ? now : null,
+        cookieHash,
+      )
+      .one();
+    const attempts = updated.guess_count;
+    // Keep the winning answer out of the public transcript.
+    const event = this.insertEvent(
+      correct ? "solved" : "guess_wrong",
+      updated.handle,
+      correct
+        ? `cracked the riddle in ${attempts} attempt${attempts === 1 ? "" : "s"}.`
+        : cleaned,
+      clampElapsedMs(elapsedMs),
+      now,
+    );
+    if (!correct) await registry.recordGuess(meta.riddle_id);
+    const stats = await this.readStats(meta);
+    this.broadcast({ type: "event", event });
+    this.broadcast({ type: "stats", stats });
 
     return {
       ok: true,
@@ -549,8 +549,43 @@ export class LevelSession extends DurableObject<Env> {
       attempts,
       event,
       stats,
-      participant: updatedParticipant,
+      participant: toParticipantState(updated),
+      completion,
     };
+  }
+
+  private revealCompletion(
+    completion: LevelCompletion,
+    meta: LevelMetaRow,
+  ): LevelCompletion {
+    return completion.outcome === "skipped"
+      ? { ...completion, answer: meta.canonical_answer }
+      : completion;
+  }
+
+  async getPendingResult(cookieHash: string): Promise<LevelCompletion | null> {
+    const meta = this.getMeta();
+    if (!meta) return null;
+    const completion =
+      await this.getRegistryStub().getPendingCompletion(cookieHash);
+    return completion?.riddleId === meta.riddle_id
+      ? this.revealCompletion(completion, meta)
+      : null;
+  }
+
+  async giveUp(cookieHash: string): Promise<LevelCompletion | null> {
+    const meta = this.getMeta();
+    if (!meta) return null;
+    const { isNew } = this.ensureParticipant(cookieHash);
+    const registry = this.getRegistryStub();
+    const finished = await registry.finishLevel(
+      cookieHash,
+      meta.riddle_id,
+      "skipped",
+    );
+    if (!finished) return null;
+    if (isNew) await registry.recordVisit(meta.riddle_id);
+    return this.revealCompletion(finished.result, meta);
   }
 
   async askOracle(
@@ -820,7 +855,21 @@ export class LevelSession extends DurableObject<Env> {
         msg.text,
         msg.elapsedMs,
       );
-      ws.send(JSON.stringify({ type: "guess_result", result }));
+      if (result.ok && result.completion) {
+        const registry = this.getRegistryStub();
+        const [{ progress }, leaderboard] = await Promise.all([
+          registry.getPlayerProgress(attachment.cookieHash),
+          registry.getSpeedLeaderboard(attachment.cookieHash),
+        ]);
+        ws.send(
+          JSON.stringify({
+            type: "guess_result",
+            result: { ...result, progress, leaderboard },
+          }),
+        );
+      } else {
+        ws.send(JSON.stringify({ type: "guess_result", result }));
+      }
       return;
     }
 

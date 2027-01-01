@@ -4,8 +4,7 @@ import {
   proxyRiddleRequest,
 } from "~/utils/riddles/client.server";
 import {
-  DraftGenerateBodySchema,
-  DraftVerifyBodySchema,
+  ContributionBodySchema,
   GuessBodySchema,
   HintBodySchema,
 } from "~/utils/riddles/schemas";
@@ -64,10 +63,6 @@ export const Route = createFileRoute("/api/riddles/$")({
           });
         }
 
-        if (splat === "draft") {
-          return proxyRiddleRequest(request, "draft", { method: "GET" });
-        }
-
         return notFound();
       },
       POST: async ({ request, params }) => {
@@ -98,36 +93,18 @@ export const Route = createFileRoute("/api/riddles/$")({
           return issueWsTicketResponse(request, ticketMatch[1]);
         }
 
-        if (splat === "draft/generate") {
-          const parsed = await parseBody(request, DraftGenerateBodySchema);
+        const resultAction = splat.match(
+          /^levels\/([A-Za-z0-9-]+)\/(give-up|continue|contribute)$/,
+        );
+        if (resultAction) {
+          if (resultAction[2] !== "contribute") {
+            return proxyRiddleRequest(request, splat, { method: "POST" });
+          }
+          const parsed = await parseBody(request, ContributionBodySchema);
           if (!parsed.ok) return parsed.response;
-          return proxyRiddleRequest(request, "draft/generate", {
+          return proxyRiddleRequest(request, splat, {
             method: "POST",
             body: parsed.data,
-          });
-        }
-
-        if (splat === "draft/verify") {
-          const parsed = await parseBody(request, DraftVerifyBodySchema);
-          if (!parsed.ok) return parsed.response;
-          return proxyRiddleRequest(request, "draft/verify", {
-            method: "POST",
-            body: parsed.data,
-          });
-        }
-
-        if (splat === "draft/publish") {
-          const parsed = await parseBody(request, DraftVerifyBodySchema);
-          if (!parsed.ok) return parsed.response;
-          return proxyRiddleRequest(request, "draft/publish", {
-            method: "POST",
-            body: parsed.data,
-          });
-        }
-
-        if (splat === "draft/reset") {
-          return proxyRiddleRequest(request, "draft/reset", {
-            method: "POST",
           });
         }
 

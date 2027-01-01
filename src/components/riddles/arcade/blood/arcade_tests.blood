@@ -1,0 +1,19 @@
+namespace showcase.arcade
+
+test "the foreground meets the horizon and neighboring triangles share edges" {
+    let vertices = Vec.filled<Vertex>(12, Vertex { x: 0.0, height: 0.0, depth: 0.0 })
+    mesh(mut vertices.items.slice_mut(0, 12), 2, 1)
+    assert(vertices[0].height > 0.0)
+    assert(vertices[1].x == vertices[6].x)
+    assert(vertices[1].height == vertices[6].height)
+    assert(vertices[5].height == 0.0)
+}
+
+test "the grid wraps and tap energy decays" {
+    let state: Vec<f32> = [0.99, 0.0, 0.0, 0.0]
+    step(mut state.items.slice_mut(0, 4), 0.04, 1.0, 1.0)
+    assert(state[0] < 0.1)
+    assert(state[1] > 0.0)
+    step(mut state.items.slice_mut(0, 4), 0.04, 0.0, 0.0)
+    assert(state[2] < 1.0)
+}

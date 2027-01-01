@@ -1,20 +1,24 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, Trophy, X } from "lucide-react";
+import { ArcadeScene } from "./arcade/ArcadeScene";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BootstrapPayload,
   ChamberEvent,
-  DraftActionResponsePayload,
-  DraftPublishResponsePayload,
-  DraftState,
+  ContributionInput,
   GlobalBudgetStatus,
   GuessResponsePayload,
   HintResponsePayload,
+  LevelActionResponse,
+  LevelCompletion,
   LevelSnapshot,
   PlayerProgress,
   QuotaStatus,
+  SpeedLeaderboard,
   WsConnectionInfo,
   WsServerMessage,
 } from "~/utils/riddles/schemas";
-import { ForgeDrawer } from "./ForgeDrawer";
+import { RiddleContribution } from "./RiddleContribution";
 import { RiddleMonolith } from "./RiddleMonolith";
 
 function mergeEvents(
@@ -38,12 +42,16 @@ function formatResetTooltip(quota: QuotaStatus): string {
 }
 
 export function RiddleChamber() {
+  const cabinet = useRef<HTMLDivElement>(null);
+  const ranking = useRef<HTMLDialogElement>(null);
   const [loading, setLoading] = useState(true);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const [activeLevel, setActiveLevel] = useState<LevelSnapshot | null>(null);
   const [progress, setProgress] = useState<PlayerProgress | null>(null);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
-  const [draft, setDraft] = useState<DraftState | null>(null);
+  const [completion, setCompletion] = useState<LevelCompletion | null>(null);
+  const [leaderboard, setLeaderboard] = useState<SpeedLeaderboard | null>(null);
+  const [publishedRank, setPublishedRank] = useState<number | null>(null);
   const [globalBudget, setGlobalBudget] = useState<GlobalBudgetStatus | null>(
     null,
   );
@@ -57,9 +65,10 @@ export function RiddleChamber() {
   } | null>(null);
   const [submittingGuess, setSubmittingGuess] = useState(false);
   const [submittingHint, setSubmittingHint] = useState(false);
-  const [forgeOpen, setForgeOpen] = useState(false);
-  const [forgeBusy, setForgeBusy] = useState(false);
-  const [forgeError, setForgeError] = useState<string | null>(null);
+  const [levelAction, setLevelAction] = useState<
+    "give-up" | "continue" | "contribute" | null
+  >(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Per-load attempt timer: intentionally NOT persisted so page refresh resets it
   const attemptStartedAtRef = useRef<number>(Date.now());
@@ -101,7 +110,8 @@ export function RiddleChamber() {
       setActiveLevel(data.activeLevel);
       setProgress(data.progress);
       setQuota(data.quota);
-      setDraft(data.draft);
+      setCompletion(data.completion);
+      setLeaderboard(data.leaderboard);
       setGlobalBudget(data.globalBudget);
       setAiMockMode(data.aiMockMode);
       setWsInfo(data.ws);
@@ -121,12 +131,12 @@ export function RiddleChamber() {
 
   // Tick elapsed timer every 100ms while level is loaded and unsolved
   useEffect(() => {
-    if (!activeLevel || solvedElapsedMs !== null) return;
+    if (!activeLevel || completion || progress?.allCompleted) return;
     const interval = setInterval(() => {
       setLiveElapsedMs(Math.max(0, Date.now() - attemptStartedAtRef.current));
     }, 100);
     return () => clearInterval(interval);
-  }, [activeLevel?.riddleId, solvedElapsedMs]);
+  }, [activeLevel?.riddleId, completion, progress?.allCompleted]);
 
   const applyGuessResult = useCallback((result: GuessResponsePayload) => {
     setSubmittingGuess(false);
@@ -135,7 +145,11 @@ export function RiddleChamber() {
       return;
     }
     if (result.progress) setProgress(result.progress);
-    const eventTime = result.event?.elapsedMs ?? Math.max(0, Date.now() - attemptStartedAtRef.current);
+    if (result.leaderboard) setLeaderboard(result.leaderboard);
+    if (result.completion) setCompletion(result.completion);
+    const eventTime =
+      result.event?.elapsedMs ??
+      Math.max(0, Date.now() - attemptStartedAtRef.current);
     setPlayerAttemptTimesMs((prev) => [...prev, eventTime]);
     setActiveLevel((prev) => {
       if (!prev) return prev;
@@ -143,9 +157,12 @@ export function RiddleChamber() {
         ...prev,
         participant: result.participant,
         stats: result.stats,
-        events: result.event ? mergeEvents(prev.events, result.event) : prev.events,
+        events: result.event
+          ? mergeEvents(prev.events, result.event)
+          : prev.events,
       };
     });
+    if (result.completion?.outcome === "skipped") return;
     if (result.correct) {
       setSolvedElapsedMs(eventTime);
       setLiveElapsedMs(eventTime);
@@ -169,7 +186,10 @@ export function RiddleChamber() {
       setLastFeedback({ kind: "info", text: result.message });
       return;
     }
-    setPlayerAttemptTimesMs((prev) => [...prev, result.questionEvent.elapsedMs]);
+    setPlayerAttemptTimesMs((prev) => [
+      ...prev,
+      result.questionEvent.elapsedMs,
+    ]);
     setActiveLevel((prev) => {
       if (!prev) return prev;
       const withQ = mergeEvents(prev.events, result.questionEvent);
@@ -231,7 +251,9 @@ export function RiddleChamber() {
           );
         } else if (msg.type === "event") {
           setActiveLevel((prev) =>
-            prev ? { ...prev, events: mergeEvents(prev.events, msg.event) } : prev,
+            prev
+              ? { ...prev, events: mergeEvents(prev.events, msg.event) }
+              : prev,
           );
         } else if (msg.type === "stats") {
           setActiveLevel((prev) =>
@@ -301,6 +323,8 @@ export function RiddleChamber() {
       if (!activeLevel) return;
       const elapsedMs = Math.max(0, Date.now() - attemptStartedAtRef.current);
       setSubmittingGuess(true);
+      setPublishedRank(null);
+      setActionError(null);
       setLastFeedback(null);
 
       const socket = wsRef.current;
@@ -337,9 +361,7 @@ export function RiddleChamber() {
 
       const socket = wsRef.current;
       if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(
-          JSON.stringify({ type: "hint", question, elapsedMs }),
-        );
+        socket.send(JSON.stringify({ type: "hint", question, elapsedMs }));
         return;
       }
 
@@ -365,233 +387,241 @@ export function RiddleChamber() {
     [activeLevel, applyHintResult],
   );
 
-  const handleForgeGenerate = async (input: {
-    theme: string;
-    instruction: string;
-    currentPrompt: string;
-    currentAnswer: string;
-  }) => {
-    setForgeBusy(true);
-    setForgeError(null);
+  const runLevelAction = async (
+    action: "give-up" | "continue" | "contribute",
+    input?: ContributionInput,
+  ) => {
+    if (!activeLevel || levelAction) return;
+    setLevelAction(action);
+    setActionError(null);
+    setPublishedRank(null);
     try {
-      const res = await fetch("/api/riddles/draft/generate/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      const data = (await res.json()) as DraftActionResponsePayload;
-      setDraft(data.draft);
-      if (data.quota) setQuota(data.quota);
+      const response = await fetch(
+        `/api/riddles/levels/${encodeURIComponent(activeLevel.riddleId)}/${action}/`,
+        {
+          method: "POST",
+          ...(input
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(input),
+              }
+            : {}),
+        },
+      );
+      const data = (await response.json()) as LevelActionResponse;
       if (!data.ok) {
+        if (data.quota) setQuota(data.quota);
         if (data.globalBudget) setGlobalBudget(data.globalBudget);
-        setForgeError(data.message);
-      }
-    } catch {
-      setForgeError("Could not reach the riddle workshop.");
-    } finally {
-      setForgeBusy(false);
-    }
-  };
-
-  const handleForgeVerify = async (input: {
-    prompt: string;
-    canonicalAnswer: string;
-  }) => {
-    setForgeBusy(true);
-    setForgeError(null);
-    try {
-      const res = await fetch("/api/riddles/draft/verify/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      const data = (await res.json()) as DraftActionResponsePayload;
-      setDraft(data.draft);
-      if (data.quota) setQuota(data.quota);
-      if (!data.ok) {
-        if (data.globalBudget) setGlobalBudget(data.globalBudget);
-        setForgeError(data.message);
-      }
-    } catch {
-      setForgeError("Could not reach the verification service.");
-    } finally {
-      setForgeBusy(false);
-    }
-  };
-
-  const handleForgePublish = async (input: {
-    prompt: string;
-    canonicalAnswer: string;
-  }) => {
-    setForgeBusy(true);
-    setForgeError(null);
-    try {
-      const res = await fetch("/api/riddles/draft/publish/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      const data = (await res.json()) as DraftPublishResponsePayload;
-      setDraft(data.draft);
-      if (data.quota) setQuota(data.quota);
-      if (!data.ok) {
-        setForgeError(data.message);
+        setActionError(data.message);
         return;
       }
-      setProgress(data.progress);
-      setForgeOpen(false);
-      setLastFeedback({
-        kind: "info",
-        text: `Published to the ladder as Level ${String(data.rank).padStart(2, "0")}.`,
-      });
+      if ("assessment" in data) {
+        setQuota(data.quota);
+        setGlobalBudget(data.globalBudget);
+        return data.assessment;
+      }
+      if (action === "give-up") {
+        if (data.completion) setCompletion(data.completion);
+        if (data.progress) setProgress(data.progress);
+        if (data.leaderboard) setLeaderboard(data.leaderboard);
+        setLastFeedback(null);
+      } else {
+        setPublishedRank(data.rank ?? null);
+        await loadBootstrap();
+      }
     } catch {
-      setForgeError("Could not publish the riddle.");
+      setActionError("Could not reach the chamber. Try again.");
     } finally {
-      setForgeBusy(false);
-    }
-  };
-
-  const handleForgeReset = async () => {
-    setForgeBusy(true);
-    setForgeError(null);
-    try {
-      const res = await fetch("/api/riddles/draft/reset/", { method: "POST" });
-      const data = (await res.json()) as {
-        draft: DraftState;
-        quota: QuotaStatus;
-      };
-      setDraft(data.draft);
-      setQuota(data.quota);
-    } finally {
-      setForgeBusy(false);
+      setLevelAction(null);
     }
   };
 
   return (
-    <div className="riddle-chamber">
-      <header className="rc-topbar">
-        <div className="rc-topbar-left">
-          <h1 className="rc-title">The Riddle Chamber</h1>
-          {progress ? (
-            <div
-              className="rc-progress-pips"
-              aria-label={`Progress: ${progress.completedCount} of ${progress.totalLevels} levels completed`}
-            >
-              {Array.from({ length: progress.totalLevels }, (_, idx) => {
-                const rank = idx + 1;
-                const state =
-                  rank <= progress.completedCount
-                    ? "done"
-                    : rank === progress.currentRank
-                      ? "current"
-                      : "locked";
-                return (
-                  <span
-                    key={rank}
-                    className={`rc-step-dot rc-step-dot--${state}`}
-                    aria-hidden="true"
+    <main className="riddle-chamber">
+      <ArcadeScene cabinet={cabinet} />
+      <nav className="rc-nav" aria-label="Arcade">
+        <Link to="/experiments/">
+          <ArrowLeft size={18} /> Exit arcade
+        </Link>
+        <button
+          type="button"
+          onClick={() => ranking.current?.showModal()}
+          disabled={!leaderboard}
+        >
+          <Trophy size={18} /> Leaderboard
+        </button>
+      </nav>
+
+      <h1 className="rc-logo" aria-label="Riddle Chamber">
+        <span className="rc-chrome">Riddle</span>
+        <span className="rc-script">Chamber</span>
+      </h1>
+
+      <div className="rc-cabinet" ref={cabinet}>
+        <div className="rc-display">
+          {activeLevel && quota && progress ? (
+            <div className="rc-topbar">
+              <div className="rc-level">
+                <i aria-hidden="true" />
+                Level {String(activeLevel.stats.currentRank).padStart(2, "0")}
+                <span>
+                  {" "}
+                  / {String(activeLevel.stats.totalLevels).padStart(2, "0")}
+                </span>
+              </div>
+              {aiMockMode ? <span className="rc-mock">Demo</span> : null}
+              <span
+                className="rc-token-pips"
+                title={formatResetTooltip(quota)}
+                aria-label={`${quota.cookieTokensRemaining} of ${quota.cookieTokensLimit} AI tokens remaining`}
+              >
+                Tokens
+                {Array.from({ length: quota.cookieTokensLimit }, (_, i) => (
+                  <i
+                    key={i}
+                    className={
+                      i < quota.cookieTokensRemaining
+                        ? "rc-pip charged"
+                        : "rc-pip"
+                    }
                   />
-                );
-              })}
+                ))}
+              </span>
             </div>
           ) : null}
-        </div>
 
-        <div className="rc-topbar-right">
-          {aiMockMode ? <span className="rc-badge">Mock</span> : null}
-          {quota ? (
-            <span
-              className="rc-token-pips"
-              title={formatResetTooltip(quota)}
-              aria-label={`${quota.cookieTokensRemaining} of ${quota.cookieTokensLimit} AI tokens remaining`}
-            >
-              {Array.from({ length: quota.cookieTokensLimit }, (_, i) => (
-                <span
-                  key={i}
-                  className={`rc-pip ${i < quota.cookieTokensRemaining ? "rc-pip--filled" : ""}`}
-                />
-              ))}
-              <span className="rc-token-text">
-                {quota.cookieTokensRemaining}/{quota.cookieTokensLimit}
-              </span>
-            </span>
+          {publishedRank !== null ? (
+            <p className="rc-feedback" role="status">
+              Your riddle was published at Level {publishedRank}.
+            </p>
           ) : null}
-          <button
-            type="button"
-            className="rc-btn-ghost rc-btn-xs"
-            disabled={!draft || !quota}
-            onClick={() => {
-              setForgeError(null);
-              setForgeOpen(true);
-            }}
-          >
-            Forge
-          </button>
+
+          {offlineMessage ? (
+            <div className="rc-offline">
+              <h2 className="rc-drawer-title">Chamber Offline</h2>
+              <p>{offlineMessage}</p>
+              <div>
+                <button type="button" onClick={() => void loadBootstrap()}>
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : loading && !activeLevel ? (
+            <div className="rc-offline">
+              <p className="rc-mono">Entering the chamber…</p>
+            </div>
+          ) : activeLevel && progress && quota ? (
+            <RiddleMonolith
+              key={activeLevel.riddleId}
+              level={activeLevel}
+              progress={progress}
+              quota={quota}
+              globalPaused={Boolean(globalBudget?.paused)}
+              oracleThinkingBy={oracleThinkingBy}
+              liveElapsedMs={liveElapsedMs}
+              solvedElapsedMs={solvedElapsedMs}
+              playerAttemptTimesMs={playerAttemptTimesMs}
+              lastFeedback={lastFeedback}
+              submittingGuess={submittingGuess}
+              submittingHint={submittingHint}
+              onSubmitGuess={handleGuess}
+              onAskOracle={handleAskOracle}
+              completion={completion}
+              actionError={actionError}
+              givingUp={levelAction === "give-up"}
+              onGiveUp={async () => {
+                await runLevelAction("give-up");
+              }}
+            >
+              {completion ? (
+                <RiddleContribution
+                  unavailable={
+                    !quota.canCreateRiddle
+                      ? "You’ve reached the daily publication limit."
+                      : globalBudget?.paused
+                        ? "Riddle validation has reached its shared allowance."
+                        : null
+                  }
+                  hasReviewToken={
+                    quota.cookieTokensRemaining > 0 && quota.ipTokensRemaining > 0
+                  }
+                  busy={levelAction !== null}
+                  onSubmit={(input) => runLevelAction("contribute", input)}
+                  onSkip={() => void runLevelAction("continue")}
+                />
+              ) : null}
+            </RiddleMonolith>
+          ) : null}
         </div>
-      </header>
-
-      {offlineMessage ? (
-        <div className="rc-offline">
-          <h2 className="rc-drawer-title">Chamber Offline</h2>
-          <p>{offlineMessage}</p>
-          <pre>
-            <code>{`# Terminal 1: local Cloudflare Worker
-cp workers/riddles/.dev.vars.example workers/riddles/.dev.vars
-pnpm dev:riddles-worker
-
-# Terminal 2: Showcase app
-pnpm exec vite dev`}</code>
-          </pre>
-          <div>
-            <button type="button" onClick={() => void loadBootstrap()}>
-              Retry
+      </div>
+      {activeLevel && progress ? (
+        <footer className="rc-status">
+          <span>
+            <i className={wsConnected ? "online" : ""} />
+            {wsConnected ? "Live" : "HTTP"} · {activeLevel.stats.activePresence}{" "}
+            here
+          </span>
+          <span>
+            {progress.completedCount} / {progress.totalLevels} complete
+          </span>
+          <span>{activeLevel.participant.handle}</span>
+        </footer>
+      ) : null}
+      {leaderboard ? (
+        <dialog
+          className="rc-leaderboard"
+          ref={ranking}
+          aria-labelledby="rc-ranking-title"
+        >
+          <div className="rc-row">
+            <h2 id="rc-ranking-title">Speed ranking</h2>
+            <button
+              type="button"
+              aria-label="Close leaderboard"
+              onClick={() => ranking.current?.close()}
+            >
+              <X />
             </button>
           </div>
-        </div>
-      ) : loading && !activeLevel ? (
-        <div className="rc-offline">
-          <p className="rc-mono">Entering the chamber…</p>
-        </div>
-      ) : activeLevel && progress && quota ? (
-        <RiddleMonolith
-          key={activeLevel.riddleId}
-          level={activeLevel}
-          progress={progress}
-          quota={quota}
-          globalPaused={Boolean(globalBudget?.paused)}
-          wsConnected={wsConnected}
-          oracleThinkingBy={oracleThinkingBy}
-          liveElapsedMs={liveElapsedMs}
-          solvedElapsedMs={solvedElapsedMs}
-          playerAttemptTimesMs={playerAttemptTimesMs}
-          lastFeedback={lastFeedback}
-          submittingGuess={submittingGuess}
-          submittingHint={submittingHint}
-          onSubmitGuess={handleGuess}
-          onAskOracle={handleAskOracle}
-          onAdvanceLevel={() => void loadBootstrap()}
-          onOpenForge={() => {
-            setForgeError(null);
-            setForgeOpen(true);
-          }}
-        />
+          <p className="rc-oracle-caption">
+            Lower is better. Your score averages your speed percentiles across
+            completed levels. Ranked time starts when you first enter a level.
+            Giving up scores 95.
+          </p>
+          {leaderboard.leaders.length ? (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Player</th>
+                  <th scope="col">Score</th>
+                  <th scope="col">Solved</th>
+                  <th scope="col">Skipped</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leaderboard.leaders.map((row, index) => (
+                  <tr key={index}>
+                    <td>{row.rank}</td>
+                    <td>{row.handle}</td>
+                    <td>{row.percentile.toFixed(2)}</td>
+                    <td>{row.solved}</td>
+                    <td>{row.skipped}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="rc-oracle-caption">No ranked results yet.</p>
+          )}
+          {leaderboard.player ? (
+            <p className="rc-oracle-caption">
+              Your rank is #{leaderboard.player.rank} · Score{" "}
+              {leaderboard.player.percentile.toFixed(2)}
+            </p>
+          ) : null}
+        </dialog>
       ) : null}
-
-      {draft && quota ? (
-        <ForgeDrawer
-          open={forgeOpen}
-          draft={draft}
-          quota={quota}
-          globalPaused={Boolean(globalBudget?.paused)}
-          busy={forgeBusy}
-          error={forgeError}
-          onClose={() => setForgeOpen(false)}
-          onGenerate={handleForgeGenerate}
-          onVerify={handleForgeVerify}
-          onPublish={handleForgePublish}
-          onReset={handleForgeReset}
-        />
-      ) : null}
-    </div>
+    </main>
   );
 }
