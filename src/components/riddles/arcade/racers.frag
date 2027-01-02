@@ -23,14 +23,15 @@ void main() {
     return;
   }
 
-  // Solid faceted 3D light-racer hull with glowing solar-gold neon wireframe edges
+  // Solid faceted 3D hull: cyan wireframe for player's nose canards, solar gold for overtaking solve racers
   vec3 distPx = v_bary / max(fwidth(v_bary), vec3(0.00001));
   float edge = min(min(distPx.x, distPx.y), distPx.z);
   float wire = 0.95 * exp(-edge * 1.45) + 0.22 * exp(-edge * 0.28);
 
-  vec3 goldEdge = vec3(1.0, 0.84, 0.34);
+  float isPlayerCanard = step(v_color.r + 0.05, v_color.b);
+  vec3 edgeTint = mix(vec3(1.0, 0.84, 0.34), vec3(0.28, 0.95, 1.0), isPlayerCanard);
   vec3 body = v_color * (0.75 + v_effect.y * 0.65);
-  vec3 col = body + goldEdge * wire * v_effect.x * (0.75 + v_effect.y * 0.65);
+  vec3 col = body + edgeTint * wire * v_effect.x * (0.75 + v_effect.y * 0.65);
 
   vec3 horizonFog = vec3(0.24, 0.06, 0.32);
   col = mix(horizonFog, col, distFade);

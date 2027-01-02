@@ -18,12 +18,18 @@ void main() {
   float worldZ = a_worldPos.z;
 
   float cx = 2.0 * (a_worldPos.x - camX) / (4.2 * aspect);
-  float cy = (2.0 * horizon - 1.0) * worldZ + 2.0 * horizon * (a_worldPos.y - 1.0);
+  float hy = 2.0 * horizon - 1.0;
+  float cy = hy * worldZ + 2.0 * horizon * (a_worldPos.y - 1.0);
   float zNear = 0.35;
   float zFar = 220.0;
   float cz = ((zFar + zNear) * worldZ - 2.0 * zFar * zNear) / (zFar - zNear);
 
-  gl_Position = vec4(cx, cy, cz, worldZ);
+  vec2 relW = vec2(cx * aspect, cy - hy * worldZ);
+  float roll = -motion.y * 0.048;
+  float cr = cos(roll);
+  float sr = sin(roll);
+  vec2 rotW = vec2(relW.x * cr - relW.y * sr, relW.x * sr + relW.y * cr);
+  gl_Position = vec4(rotW.x / aspect, rotW.y + hy * worldZ, cz, worldZ);
 
   int corner = gl_VertexID % 3;
   v_bary = vec3(corner == 0, corner == 1, corner == 2);

@@ -43,6 +43,7 @@ function formatResetTooltip(quota: QuotaStatus): string {
 }
 
 export function RiddleChamber() {
+  const cockpitRoot = useRef<HTMLElement>(null);
   const cabinet = useRef<HTMLDivElement>(null);
   const ranking = useRef<HTMLDialogElement>(null);
   const [loading, setLoading] = useState(true);
@@ -465,9 +466,10 @@ export function RiddleChamber() {
   );
 
   return (
-    <main className="riddle-chamber">
+    <main className="riddle-chamber" ref={cockpitRoot}>
       <ArcadeScene
         cabinet={cabinet}
+        cockpitRoot={cockpitRoot}
         timelineData={timelineData}
         attemptStartedAt={attemptStartedAt}
         solvedElapsedMs={solvedElapsedMs}
@@ -475,6 +477,29 @@ export function RiddleChamber() {
         highlightedPeakSec={highlightedPeakSec}
         pulseSignal={pulseSignal}
       />
+
+      {/* Racer cockpit canopy struts, upper heading brow, blind-spot alerts & lower cowl */}
+      <div className="rc-canopy" aria-hidden="true">
+        <div className="rc-canopy-brow">
+          <span className="rc-heading-scale" />
+        </div>
+        <div className="rc-pillar rc-pillar--left">
+          <span className="rc-pillar-alert rc-pillar-alert--left">
+            <i />
+            <i />
+            <i />
+          </span>
+        </div>
+        <div className="rc-pillar rc-pillar--right">
+          <span className="rc-pillar-alert rc-pillar-alert--right">
+            <i />
+            <i />
+            <i />
+          </span>
+        </div>
+        <div className="rc-cowl" />
+      </div>
+
       <nav className="rc-nav" aria-label="Arcade">
         <Link to="/experiments/">
           <ArrowLeft size={18} /> Exit arcade

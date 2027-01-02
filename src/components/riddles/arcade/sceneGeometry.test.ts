@@ -165,6 +165,9 @@ describe("3D arcade peak & solve racer geometry", () => {
     expect(frame.solid.length).toBe(frame.solidCount * RACER_VERTEX_FLOATS);
     expect(frame.glow.length).toBe(frame.glowCount * RACER_VERTEX_FLOATS);
     expect(frame.imminentOvertake).toBeGreaterThan(0.7);
+    // First racer is on the left passing lane, so left cockpit alert should fire
+    expect(frame.leftAlert).toBeGreaterThan(0.7);
+    expect(frame.rightAlert).toBeLessThan(frame.leftAlert);
 
     for (let i = 0; i < frame.solid.length; i++) {
       expect(Number.isFinite(frame.solid[i])).toBe(true);

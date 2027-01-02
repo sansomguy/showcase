@@ -90,163 +90,169 @@ export function RiddleMonolith({
 
   return (
     <article className={`rc-monolith ${stateClass}`}>
-      <p className="rc-verse">{level.prompt}</p>
-      <p className="rc-byline">{level.authorHandle}</p>
+      <div className="rc-hud-visor">
+        <span className="rc-hud-ladder rc-hud-ladder--left" aria-hidden="true" />
+        <span className="rc-hud-ladder rc-hud-ladder--right" aria-hidden="true" />
+        <p className="rc-verse">{level.prompt}</p>
+        <p className="rc-byline">{level.authorHandle}</p>
+      </div>
 
-      {completion || progress.allCompleted ? (
-        <div className="rc-solved-bar">
-          <p className="rc-solved-text">
-            {completion?.outcome === "skipped" ? (
-              <>
-                The answer was <strong>{completion.answer}</strong>. This level
-                scores 95.
-              </>
-            ) : completion ? (
-              <>
-                Riddle solved. Ranked time{" "}
-                {((completion.elapsedMs ?? 0) / 1000).toFixed(1)}s.
-              </>
-            ) : (
-              "All levels complete."
-            )}
-          </p>
-          {children}
-        </div>
-      ) : (
-        <>
-          <form
-            className="rc-guess-form"
-            onSubmit={(e) => void handleGuessSubmit(e)}
-          >
-            <label className="rc-input">
-              <ChevronRight aria-hidden="true" />
-              <input
-                type="text"
-                value={guess}
-                maxLength={120}
-                placeholder="Your answer…"
-                aria-label="Riddle guess"
-                onChange={(e) => setGuess(e.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              className="rc-btn-primary"
-              disabled={!guess.trim() || submittingGuess || givingUp}
-            >
-              {submittingGuess ? "Checking…" : "Submit"}{" "}
-              <CornerDownLeft size={19} />
-            </button>
-          </form>
-
-          {lastFeedback ? (
-            <div className="rc-feedback" role="status">
-              {lastFeedback.text}
-            </div>
-          ) : null}
-
-          <div className="rc-oracle-box">
-            <div className="rc-oracle-toggle">
-              <button
-                type="button"
-                className="rc-btn-ghost rc-btn-xs"
-                disabled={givingUp}
-                onClick={() => setOracleOpen((prev) => !prev)}
-              >
-                <Eye size={18} />
-                {oracleOpen ? "Close Oracle" : "Ask Oracle"}
-                {!oracleOpen && <small>1 token</small>}
-              </button>
-              {confirmGiveUp ? (
-                <div className="rc-contribution-actions">
-                  <span className="rc-oracle-caption">
-                    Reveal the answer and score 95 for this level?
-                  </span>
-                  <button
-                    type="button"
-                    className="rc-btn-ghost rc-btn-xs"
-                    disabled={givingUp || submittingGuess || submittingHint}
-                    onClick={() => void onGiveUp()}
-                  >
-                    {givingUp ? "Revealing…" : "Reveal and give up"}
-                  </button>
-                  <button
-                    type="button"
-                    className="rc-btn-ghost rc-btn-xs"
-                    disabled={givingUp}
-                    onClick={() => setConfirmGiveUp(false)}
-                  >
-                    Cancel
-                  </button>
-                </div>
+      <div className="rc-console-deck">
+        {completion || progress.allCompleted ? (
+          <div className="rc-solved-bar">
+            <p className="rc-solved-text">
+              {completion?.outcome === "skipped" ? (
+                <>
+                  The answer was <strong>{completion.answer}</strong>. This level
+                  scores 95.
+                </>
+              ) : completion ? (
+                <>
+                  Riddle solved. Ranked time{" "}
+                  {((completion.elapsedMs ?? 0) / 1000).toFixed(1)}s.
+                </>
               ) : (
+                "All levels complete."
+              )}
+            </p>
+            {children}
+          </div>
+        ) : (
+          <>
+            <form
+              className="rc-guess-form"
+              onSubmit={(e) => void handleGuessSubmit(e)}
+            >
+              <label className="rc-input">
+                <ChevronRight aria-hidden="true" />
+                <input
+                  type="text"
+                  value={guess}
+                  maxLength={120}
+                  placeholder="Transmit answer…"
+                  aria-label="Riddle guess"
+                  onChange={(e) => setGuess(e.target.value)}
+                />
+              </label>
+              <button
+                type="submit"
+                className="rc-btn-primary"
+                disabled={!guess.trim() || submittingGuess || givingUp}
+              >
+                {submittingGuess ? "Checking…" : "Submit"}{" "}
+                <CornerDownLeft size={19} />
+              </button>
+            </form>
+
+            {lastFeedback ? (
+              <div className="rc-feedback" role="status">
+                {lastFeedback.text}
+              </div>
+            ) : null}
+
+            <div className="rc-oracle-box">
+              <div className="rc-oracle-toggle">
                 <button
                   type="button"
                   className="rc-btn-ghost rc-btn-xs"
-                  onClick={() => setConfirmGiveUp(true)}
+                  disabled={givingUp}
+                  onClick={() => setOracleOpen((prev) => !prev)}
                 >
-                  <Flag size={16} /> Give up
+                  <Eye size={18} />
+                  {oracleOpen ? "Close Oracle" : "Ask Oracle"}
+                  {!oracleOpen && <small>1 token</small>}
                 </button>
-              )}
-            </div>
-            {oracleThinkingBy ? (
-              <p className="rc-thinking">
-                {oracleThinkingBy} is consulting the Oracle…
-              </p>
-            ) : null}
-
-            {oracleOpen ? (
-              <form
-                className="rc-oracle-form"
-                onSubmit={(e) => void handleHintSubmit(e)}
-              >
-                <textarea
-                  value={question}
-                  maxLength={280}
-                  placeholder="Ask the Oracle without naming the answer…"
-                  aria-label="Question for the Oracle"
-                  disabled={!canSpendToken || submittingHint || givingUp}
-                  onChange={(e) => setQuestion(e.target.value)}
-                />
-                <div className="rc-oracle-actions">
-                  <span className="rc-oracle-caption">
-                    {globalPaused
-                      ? "Oracle resting (global allowance reached)."
-                      : quota.cookieTokensRemaining === 0
-                        ? "0/3 browser tokens remaining today."
-                        : quota.ipTokensRemaining === 0
-                          ? "0/30 network tokens remaining today."
-                          : `${quota.cookieTokensRemaining}/3 tokens left`}
-                  </span>
+                {confirmGiveUp ? (
+                  <div className="rc-contribution-actions">
+                    <span className="rc-oracle-caption">
+                      Reveal the answer and score 95 for this level?
+                    </span>
+                    <button
+                      type="button"
+                      className="rc-btn-ghost rc-btn-xs"
+                      disabled={givingUp || submittingGuess || submittingHint}
+                      onClick={() => void onGiveUp()}
+                    >
+                      {givingUp ? "Revealing…" : "Reveal and give up"}
+                    </button>
+                    <button
+                      type="button"
+                      className="rc-btn-ghost rc-btn-xs"
+                      disabled={givingUp}
+                      onClick={() => setConfirmGiveUp(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
                   <button
-                    type="submit"
-                    disabled={
-                      !canSpendToken ||
-                      submittingHint ||
-                      givingUp ||
-                      question.trim().length < 3
-                    }
+                    type="button"
+                    className="rc-btn-ghost rc-btn-xs"
+                    onClick={() => setConfirmGiveUp(true)}
                   >
-                    {submittingHint ? "Consulting…" : "Send"}
+                    <Flag size={16} /> Give up
                   </button>
-                </div>
-              </form>
-            ) : null}
-          </div>
-        </>
-      )}
-      {actionError ? (
-        <p className="rc-feedback" role="alert">
-          {actionError}
-        </p>
-      ) : null}
-      <TimelineDistribution
-        data={timelineData}
-        liveElapsedMs={liveElapsedMs}
-        solvedElapsedMs={solvedElapsedMs}
-        playerAttemptTimesMs={playerAttemptTimesMs}
-        onHighlightPeak={onHighlightPeak}
-      />
+                )}
+              </div>
+              {oracleThinkingBy ? (
+                <p className="rc-thinking">
+                  {oracleThinkingBy} is consulting the Oracle…
+                </p>
+              ) : null}
+
+              {oracleOpen ? (
+                <form
+                  className="rc-oracle-form"
+                  onSubmit={(e) => void handleHintSubmit(e)}
+                >
+                  <textarea
+                    value={question}
+                    maxLength={280}
+                    placeholder="Ask the Oracle without naming the answer…"
+                    aria-label="Question for the Oracle"
+                    disabled={!canSpendToken || submittingHint || givingUp}
+                    onChange={(e) => setQuestion(e.target.value)}
+                  />
+                  <div className="rc-oracle-actions">
+                    <span className="rc-oracle-caption">
+                      {globalPaused
+                        ? "Oracle resting (global allowance reached)."
+                        : quota.cookieTokensRemaining === 0
+                          ? "0/3 browser tokens remaining today."
+                          : quota.ipTokensRemaining === 0
+                            ? "0/30 network tokens remaining today."
+                            : `${quota.cookieTokensRemaining}/3 tokens left`}
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={
+                        !canSpendToken ||
+                        submittingHint ||
+                        givingUp ||
+                        question.trim().length < 3
+                      }
+                    >
+                      {submittingHint ? "Consulting…" : "Send"}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          </>
+        )}
+        {actionError ? (
+          <p className="rc-feedback" role="alert">
+            {actionError}
+          </p>
+        ) : null}
+        <TimelineDistribution
+          data={timelineData}
+          liveElapsedMs={liveElapsedMs}
+          solvedElapsedMs={solvedElapsedMs}
+          playerAttemptTimesMs={playerAttemptTimesMs}
+          onHighlightPeak={onHighlightPeak}
+        />
+      </div>
     </article>
   );
 }

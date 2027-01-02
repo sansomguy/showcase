@@ -46,6 +46,10 @@ body:has(.riddle-chamber) {
   --line: #444279;
   --title: "Orbitron", sans-serif;
   --mono: "IBM Plex Mono", monospace;
+  --cockpit-steer: 0;
+  --cockpit-left-alert: 0;
+  --cockpit-right-alert: 0;
+  --cockpit-boost: 0;
   --cuts: polygon(
     24px 0,
     calc(100% - 24px) 0,
@@ -63,10 +67,11 @@ body:has(.riddle-chamber) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding: max(36px, calc((100svh - 780px) / 2)) 24px 20px;
+  justify-content: space-between;
+  padding: 52px clamp(20px, 6.5vw, 96px) 22px;
   color: #eff4ff;
   font: 400 14px/1.5 var(--mono);
+  overflow-x: clip;
   background:
     radial-gradient(ellipse at 85% 43%, #982367, transparent 40%),
     linear-gradient(#05031c, #341562 57%, #150735 58%, #06031b);
@@ -81,6 +86,152 @@ body:has(.riddle-chamber) {
   height: 100%;
   z-index: -1;
   pointer-events: none;
+}
+
+/* First-person racer cockpit canopy struts, brow heading tape & lower cowl */
+.rc-canopy {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.rc-canopy-brow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 46px;
+  background: linear-gradient(
+    to bottom,
+    rgba(4, 3, 18, 0.92),
+    rgba(10, 8, 34, 0.58) 76%,
+    rgba(83, 250, 255, 0.28) 98%,
+    rgba(83, 250, 255, 0.65)
+  );
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 82% 58%, 18% 58%, 0 100%);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding-bottom: 19px;
+}
+.rc-heading-scale {
+  width: min(52vw, 440px);
+  height: 10px;
+  opacity: 0.62;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(83, 250, 255, 0.7) 0 1px,
+      transparent 1px 14px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 88, 188, 0.95) 0 2px,
+      transparent 2px 70px
+    );
+  background-size:
+    100% 5px,
+    100% 10px;
+  background-position: bottom center;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 18%,
+    black 82%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 18%,
+    black 82%,
+    transparent
+  );
+  transform: translateX(calc(var(--cockpit-steer) * -52px));
+}
+.rc-pillar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(32px, 5.4vw, 88px);
+}
+.rc-pillar--left {
+  left: 0;
+  background: linear-gradient(
+    to right,
+    rgba(4, 3, 18, 0.94),
+    rgba(14, 10, 40, 0.68) 72%,
+    rgba(83, 250, 255, 0.25) 94%,
+    rgba(83, 250, 255, 0.75)
+  );
+  clip-path: polygon(0 0, 100% 0, 48% 52%, 86% 100%, 0 100%);
+  transform: translateX(calc(var(--cockpit-steer) * -6px));
+}
+.rc-pillar--right {
+  right: 0;
+  background: linear-gradient(
+    to left,
+    rgba(4, 3, 18, 0.94),
+    rgba(14, 10, 40, 0.68) 72%,
+    rgba(255, 88, 188, 0.25) 94%,
+    rgba(255, 88, 188, 0.75)
+  );
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 14% 100%, 52% 52%);
+  transform: translateX(calc(var(--cockpit-steer) * -6px));
+}
+.rc-pillar-alert {
+  position: absolute;
+  top: 52%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rc-pillar-alert--left {
+  left: 28%;
+  opacity: calc(0.1 + var(--cockpit-left-alert) * 0.9);
+  filter: drop-shadow(
+    0 0 calc(4px + var(--cockpit-left-alert) * 12px) rgba(255, 198, 74, 0.95)
+  );
+}
+.rc-pillar-alert--right {
+  right: 28%;
+  opacity: calc(0.1 + var(--cockpit-right-alert) * 0.9);
+  filter: drop-shadow(
+    0 0 calc(4px + var(--cockpit-right-alert) * 12px) rgba(255, 198, 74, 0.95)
+  );
+}
+.rc-pillar-alert i {
+  display: block;
+  width: 14px;
+  height: 11px;
+  background: linear-gradient(to top, #ff9624, #ffe79a);
+  clip-path: polygon(50% 0, 100% 100%, 72% 100%, 50% 45%, 28% 100%, 0 100%);
+}
+.rc-cowl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(26px, 5vh, 52px);
+  background: linear-gradient(
+    to top,
+    rgba(4, 3, 18, 0.94),
+    rgba(13, 10, 38, 0.72) 78%,
+    rgba(83, 250, 255, 0.52)
+  );
+  clip-path: polygon(
+    0 18%,
+    22% 0,
+    34% 68%,
+    66% 68%,
+    78% 0,
+    100% 18%,
+    100% 100%,
+    0 100%
+  );
 }
 .riddle-chamber button,
 .riddle-chamber a {
@@ -117,10 +268,11 @@ body:has(.riddle-chamber) {
   outline-offset: 4px;
 }
 .riddle-chamber .rc-nav {
-  position: absolute;
-  top: 21px;
-  left: clamp(18px, 3vw, 56px);
-  right: clamp(18px, 3vw, 56px);
+  position: fixed;
+  top: 8px;
+  left: clamp(18px, 3.2vw, 58px);
+  right: clamp(18px, 3.2vw, 58px);
+  z-index: 3;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -138,10 +290,11 @@ body:has(.riddle-chamber) {
   color: var(--amber);
 }
 .riddle-chamber .rc-logo {
-  font-size: clamp(46px, min(7.4vw, 10.4vh), 106px);
+  font-size: clamp(34px, min(5.4vw, 7.2vh), 76px);
   line-height: 1;
   position: relative;
-  margin: 0 0 0.48em;
+  z-index: 2;
+  margin: 0 0 0.24em;
   width: max-content;
   text-align: center;
   user-select: none;
@@ -221,88 +374,49 @@ body:has(.riddle-chamber) {
 }
 .rc-cabinet,
 .riddle-chamber .rc-status {
-  width: min(100%, 750px);
+  width: min(100%, 790px);
+  position: relative;
+  z-index: 2;
 }
 .rc-cabinet {
-  position: relative;
-  padding: 2px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   background: transparent;
-  clip-path: var(--cuts);
-}
-.rc-cabinet::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  background: linear-gradient(
-    115deg,
-    rgba(144, 255, 255, 0.88),
-    rgba(6, 205, 255, 0.82) 27%,
-    rgba(135, 97, 255, 0.78) 56%,
-    rgba(254, 66, 188, 0.84) 84%,
-    rgba(255, 172, 220, 0.88)
-  );
-  clip-path: polygon(
-    evenodd,
-    24px 0,
-    calc(100% - 24px) 0,
-    100% 24px,
-    100% calc(100% - 24px),
-    calc(100% - 24px) 100%,
-    24px 100%,
-    0 calc(100% - 24px),
-    0 24px,
-    24px 0,
-    25px 2px,
-    2px 25px,
-    2px calc(100% - 25px),
-    25px calc(100% - 2px),
-    calc(100% - 25px) calc(100% - 2px),
-    calc(100% - 2px) calc(100% - 25px),
-    calc(100% - 2px) 25px,
-    calc(100% - 25px) 2px,
-    25px 2px
-  );
+  transform: perspective(1200px)
+    rotateY(calc(var(--cockpit-steer) * -2.8deg))
+    rotateZ(calc(var(--cockpit-steer) * -1.05deg))
+    translateX(calc(var(--cockpit-steer) * -9px));
+  transform-origin: center 55%;
+  will-change: transform;
 }
 .rc-display {
+  flex: 1;
   position: relative;
-  background:
-    radial-gradient(
-      ellipse at top left,
-      rgba(13, 31, 58, 0.34),
-      transparent 52%
-    ),
-    radial-gradient(
-      ellipse at bottom right,
-      rgba(25, 14, 53, 0.34),
-      transparent 54%
-    ),
-    rgba(6, 7, 24, 0.34);
-  backdrop-filter: blur(2.5px) saturate(1.12);
-  -webkit-backdrop-filter: blur(2.5px) saturate(1.12);
-  padding: clamp(18px, 2.8vh, 28px) clamp(20px, 4vw, 46px) 22px;
-  clip-path: var(--cuts);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(14px, 2.6vh, 28px);
+  background: transparent;
+  padding: 0;
 }
-.rc-display::before,
-.rc-display::after {
-  content: "";
-  position: absolute;
-  height: 4px;
-  width: 21%;
-  transform: skew(-45deg);
-  background: var(--cyan);
-  left: 8%;
-  top: -1px;
-  box-shadow: 0 0 13px #23f0ff;
-}
-.rc-display::after {
-  top: auto;
-  bottom: -1px;
-  left: auto;
-  right: 8%;
-  background: var(--pink);
-  box-shadow: 0 0 13px #f12eab;
+.rc-topbar {
+  padding: 8px 18px;
+  border-top: 1px solid rgba(83, 250, 255, 0.36);
+  border-bottom: 1px solid rgba(135, 97, 255, 0.28);
+  background: linear-gradient(
+    90deg,
+    rgba(6, 12, 36, 0.48),
+    rgba(6, 10, 30, 0.2) 50%,
+    rgba(24, 10, 42, 0.48)
+  );
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 100%,
+    0 100%
+  );
 }
 .rc-topbar,
 .rc-row,
@@ -365,9 +479,63 @@ body:has(.riddle-chamber) {
     0 0 8px #ff9e3f88;
 }
 .riddle-chamber .rc-monolith {
-  display: block;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(18px, 3.8vh, 42px);
   border: none;
   background: transparent;
+}
+
+/* Upper zone: holographic windshield riddle HUD projection */
+.rc-hud-visor {
+  position: relative;
+  padding: clamp(16px, 2.6vh, 26px) clamp(24px, 4.4vw, 52px);
+  background:
+    linear-gradient(var(--cyan), var(--cyan)) top left / 18px 2px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) top left / 2px 18px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) top right / 18px 2px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) top right / 2px 18px no-repeat,
+    linear-gradient(var(--pink), var(--pink)) bottom left / 18px 2px no-repeat,
+    linear-gradient(var(--pink), var(--pink)) bottom left / 2px 18px no-repeat,
+    linear-gradient(var(--pink), var(--pink)) bottom right / 18px 2px no-repeat,
+    linear-gradient(var(--pink), var(--pink)) bottom right / 2px 18px no-repeat,
+    radial-gradient(
+      ellipse at 50% 48%,
+      rgba(6, 10, 32, 0.34),
+      rgba(6, 10, 32, 0.14) 68%,
+      transparent 100%
+    );
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+}
+.rc-hud-ladder {
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  width: 10px;
+  pointer-events: none;
+  opacity: calc(0.45 + var(--cockpit-boost) * 0.4);
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(83, 250, 255, 0.72) 0 1px,
+    transparent 1px 11px
+  );
+  transform: translateY(calc(var(--cockpit-boost) * -3px));
+}
+.rc-hud-ladder--left {
+  left: 8px;
+  border-left: 1px solid rgba(83, 250, 255, 0.38);
+}
+.rc-hud-ladder--right {
+  right: 8px;
+  border-right: 1px solid rgba(255, 88, 188, 0.42);
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 88, 188, 0.72) 0 1px,
+    transparent 1px 11px
+  );
 }
 .riddle-chamber .rc-verse {
   display: block;
@@ -375,26 +543,104 @@ body:has(.riddle-chamber) {
   text-wrap: balance;
   overflow-wrap: anywhere;
   font:
-    500 clamp(22px, min(2.2vw, 3.4vh), 28px)/1.38 "Chakra Petch",
+    500 clamp(21px, min(2.2vw, 3.2vh), 28px)/1.36 "Chakra Petch",
     sans-serif;
-  letter-spacing: 0.009em;
-  color: #f8faff;
+  letter-spacing: 0.012em;
+  color: #f9fbff;
   text-shadow:
-    0 2px 12px rgba(4, 3, 20, 0.96),
-    0 0 22px rgba(4, 5, 24, 0.88),
-    0 0 12px #78b9ff55;
-  margin: clamp(22px, 3.2vh, 34px) auto 10px;
+    0 2px 14px rgba(3, 2, 18, 0.98),
+    0 0 26px rgba(4, 5, 24, 0.92),
+    0 0 14px rgba(83, 250, 255, 0.45);
+  margin: 0 auto 10px;
 }
 .riddle-chamber .rc-byline {
-  color: #d1c9f5;
+  color: #d6cff7;
   text-align: center;
-  font-size: 12px;
+  font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.2em;
   text-shadow:
     0 1px 8px rgba(4, 3, 20, 0.95),
     0 0 12px rgba(4, 3, 20, 0.85);
-  margin-bottom: clamp(18px, 3vh, 30px);
+  margin-bottom: 0;
+}
+
+/* Lower zone: sculpted racer cockpit control console & instrument dash */
+.rc-console-deck {
+  position: relative;
+  padding: clamp(16px, 2.4vh, 24px) clamp(18px, 3.4vw, 36px) 18px;
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(16, 34, 68, 0.42),
+      rgba(6, 8, 28, 0.48) 38%,
+      rgba(18, 8, 40, 0.56)
+    );
+  backdrop-filter: blur(4px) saturate(1.16);
+  -webkit-backdrop-filter: blur(4px) saturate(1.16);
+  clip-path: polygon(
+    22px 0,
+    calc(100% - 22px) 0,
+    100% 22px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 22px
+  );
+  box-shadow: inset 0 1px 0 rgba(83, 250, 255, 0.45);
+}
+.rc-console-deck::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(83, 250, 255, 0.82),
+    rgba(135, 97, 255, 0.65) 52%,
+    rgba(255, 88, 188, 0.82)
+  );
+  clip-path: polygon(
+    evenodd,
+    22px 0,
+    calc(100% - 22px) 0,
+    100% 22px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 22px,
+    22px 0,
+    23px 2px,
+    2px 23px,
+    2px calc(100% - 15px),
+    15px calc(100% - 2px),
+    calc(100% - 15px) calc(100% - 2px),
+    calc(100% - 2px) calc(100% - 15px),
+    calc(100% - 2px) 23px,
+    calc(100% - 23px) 2px,
+    23px 2px
+  );
+}
+.rc-console-deck::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28%;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--cyan),
+    #ffffff,
+    var(--cyan),
+    transparent
+  );
+  box-shadow: 0 0 12px var(--cyan);
+  pointer-events: none;
 }
 .rc-byline::before {
   content: "— ";
@@ -411,13 +657,21 @@ body:has(.riddle-chamber) {
   align-items: center;
   flex: 1;
   min-width: 0;
-  padding: 0 15px;
-  border: 1px solid rgba(81, 162, 212, 0.65);
-  background-color: rgba(4, 8, 24, 0.44);
+  padding: 0 16px;
+  border: 1px solid rgba(83, 250, 255, 0.56);
+  background-color: rgba(4, 9, 28, 0.54);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   color: var(--cyan);
-  box-shadow: inset 0 0 21px rgba(30, 97, 146, 0.2);
+  clip-path: polygon(
+    10px 0,
+    100% 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%,
+    0 10px
+  );
+  box-shadow: inset 0 0 22px rgba(24, 108, 162, 0.24);
   transition:
     background-color 0.16s,
     border-color 0.16s,
@@ -425,10 +679,10 @@ body:has(.riddle-chamber) {
 }
 .rc-input:focus-within {
   border-color: var(--cyan);
-  background-color: rgba(4, 9, 28, 0.6);
+  background-color: rgba(4, 12, 34, 0.72);
   box-shadow:
-    inset 0 0 13px #007da63b,
-    0 0 12px #057fc775;
+    inset 0 0 16px rgba(0, 178, 224, 0.3),
+    0 0 14px rgba(5, 165, 225, 0.45);
 }
 .rc-monolith--wrong .rc-input {
   border-color: var(--pink);
@@ -484,18 +738,24 @@ body:has(.riddle-chamber) {
     inset 0 0 0 6px #14124e;
 }
 .rc-oracle-box {
-  margin: 9px 0 16px;
+  margin: 10px 0 14px;
 }
 .rc-oracle-toggle button,
 .rc-contribution-actions button.rc-btn-ghost {
-  font: 400 13px var(--mono);
-  letter-spacing: 0.035em;
-  text-transform: none;
+  font: 400 12px var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: #dadcf7;
+  padding: 4px 12px;
+  min-height: 32px;
+  border: 1px solid rgba(132, 126, 206, 0.34);
+  background: rgba(8, 11, 34, 0.44);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   text-shadow: 0 1px 8px rgba(4, 3, 20, 0.95);
 }
 .rc-oracle-toggle > button:first-child {
-  color: #e2a5ff;
+  color: #e8b4ff;
+  border-color: rgba(255, 88, 188, 0.38);
 }
 .rc-oracle-toggle button small {
   color: var(--amber);
@@ -917,39 +1177,79 @@ body:has(.riddle-chamber) {
   padding: 12px 0;
 }
 .rc-offline {
+  margin: auto;
   display: grid;
   justify-items: center;
   gap: 12px;
+  padding: 24px 32px;
+  border: 1px solid rgba(83, 250, 255, 0.42);
+  background: rgba(6, 8, 28, 0.54);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   text-align: center;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .rc-cabinet,
+  .rc-heading-scale,
+  .rc-pillar--left,
+  .rc-pillar--right,
+  .rc-hud-ladder {
+    transform: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .rc-pillar {
+    width: 26px;
+  }
+  .rc-pillar-alert {
+    display: none;
+  }
+}
+
 @media (min-width: 751px) and (max-height: 810px) {
+  .riddle-chamber {
+    padding-top: 44px;
+  }
   .riddle-chamber .rc-logo {
-    font-size: min(7.4vw, 9.4vh);
+    font-size: min(5vw, 6.6vh);
+    margin-bottom: 0.16em;
   }
-  .riddle-chamber .rc-verse {
-    margin-block: 20px 10px;
+  .rc-hud-visor {
+    padding-block: 14px;
   }
-  .riddle-chamber .rc-byline {
-    margin-bottom: 21px;
-  }
-  .rc-display {
-    padding-block: 21px;
+  .rc-console-deck {
+    padding-block: 14px;
   }
   .rc-oracle-box {
-    margin: 6px 0 11px;
+    margin: 6px 0 10px;
   }
   .riddle-chamber .rc-timeline {
-    padding-top: 16px;
+    padding-top: 14px;
   }
 }
 @media (max-width: 750px) {
   .riddle-chamber {
-    justify-content: center;
-    padding: 70px 15px 30px;
+    justify-content: space-between;
+    padding: 56px 14px 26px;
+  }
+  .rc-pillar,
+  .rc-hud-ladder {
+    display: none;
+  }
+  .rc-canopy-brow {
+    height: 36px;
+    padding-bottom: 14px;
+  }
+  .rc-cowl {
+    height: 22px;
+  }
+  .rc-cabinet {
+    transform: none;
   }
   .riddle-chamber .rc-nav {
-    top: 12px;
+    top: 6px;
   }
   .rc-nav button,
   .rc-nav a {
@@ -958,11 +1258,14 @@ body:has(.riddle-chamber) {
     gap: 6px;
   }
   .riddle-chamber .rc-logo {
-    font-size: clamp(40px, 10vw, 65px);
-    margin-bottom: 0.7em;
+    font-size: clamp(32px, 9vw, 54px);
+    margin-bottom: 0.35em;
   }
-  .rc-display {
-    padding: 23px 20px;
+  .rc-hud-visor {
+    padding: 14px 16px;
+  }
+  .rc-console-deck {
+    padding: 16px 14px;
   }
   .rc-level {
     font-size: 12px;

@@ -99,16 +99,39 @@ vec3 road(vec2 uv) {
 
 void main() {
   vec2 p = gl_FragCoord.xy;
-  vec2 uv = p / resolution;
-  vec3 color = uv.y < horizon ? road(uv) : sky(uv, p);
-  // Subtle reactive pulse along the translucent cabinet perimeter
+  vec2 rawUv = p / resolution;
+  float aspect = resolution.x / max(1., resolution.y);
+  float roll = -motion.y * .048;
+  vec2 rel = vec2((rawUv.x - .5) * aspect, rawUv.y - horizon);
+  float cr = cos(-roll);
+  float sr = sin(-roll);
+  vec2 unrolled = vec2(rel.x * cr - rel.y * sr, rel.x * sr + rel.y * cr);
+  vec2 uv = vec2(unrolled.x / aspect + .5, unrolled.y + horizon);
+  vec2 skyPos = uv * resolution;
+
+  vec3 color = uv.y < horizon ? road(uv) : sky(uv, skyPos);
+
+  // Subtle high-speed radial warp streaks along the outer cockpit canopy edges
+  float radialDist = length(rel);
+  float angle = atan(rel.y, rel.x + 1e-5);
+  float rayId = floor(angle * 34.);
+  float raySeed = hash(vec2(rayId, 17.));
+  float ra = abs(fract(angle * 34.) - .5) * 10.;
+  float rayLine = exp(-(ra * ra));
+  float streakPhase = fract(radialDist * 2.2 - motion.w * (2.6 + raySeed * 2.1) - raySeed);
+  float streak = smoothstep(.56, .95, streakPhase) * (1. - smoothstep(.95, 1., streakPhase));
+  float edgeMask = smoothstep(.38, .92, radialDist);
+  vec3 warpColor = mix(vec3(.24, .88, 1.), vec3(1., .70, .24), race.z * .65);
+  color += warpColor * rayLine * streak * edgeMask * (.11 + motion.z * .14 + race.z * .13) * step(.48, raySeed);
+
+  // Subtle reactive pulse along the translucent cockpit perimeter
   vec2 offset = p - panel.xy;
   vec2 q = abs(offset) - panel.zw * .5;
   float nearEdge = length(max(q, vec2(0.)));
   float pulse = pow(.5 + .5 * sin(offset.y * .014 + motion.w * 1.4), 6.);
-  vec3 glow = mix(vec3(.015,.69,1.), vec3(1.,.022,.58), smoothstep(-.2,.2,uv.x - .5));
+  vec3 glow = mix(vec3(.015,.69,1.), vec3(1.,.022,.58), smoothstep(-.2,.2,rawUv.x - .5));
   glow = mix(glow, vec3(1.,.76,.24), race.z * .35);
-  color += glow * (.07 + .22 * pulse + .16 * motion.z) * exp(-nearEdge * .045);
-  color *= 1. - .22 * dot(uv - .5, uv - .5);
+  color += glow * (.06 + .18 * pulse + .15 * motion.z) * exp(-nearEdge * .045);
+  color *= 1. - .26 * dot(rawUv - .5, rawUv - .5);
   pixel = vec4(color, 1.);
 }

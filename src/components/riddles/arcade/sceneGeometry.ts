@@ -469,6 +469,8 @@ export interface RacerFrameBuffers {
   glow: Float32Array;
   glowCount: number;
   imminentOvertake: number;
+  leftAlert: number;
+  rightAlert: number;
 }
 
 export function buildRacerFrameGeometry(
@@ -481,21 +483,23 @@ export function buildRacerFrameGeometry(
   const glow: number[] = [];
 
   let imminentOvertake = 0;
+  let leftAlert = 0;
+  let rightAlert = 0;
 
-  // 1. Player's own cyan pace chevron anchored at Z_PLAYER
+  // 1. First-person cockpit forward nose canards + road sightline reticle
   {
-    const pulse = 0.78 + 0.22 * Math.sin(clockSec * 4.2);
+    const pulse = 0.78 + 0.22 * Math.sin(clockSec * 4.5);
     const pr = isSolved ? 0.55 : 0.18;
     const pg = isSolved ? 0.98 : 0.92;
     const pb = isSolved ? 0.85 : 1.0;
-    const alpha = (isSolved ? 0.92 : 0.76) * pulse;
+    const alpha = (isSolved ? 0.92 : 0.74) * pulse;
     const y = 0.024;
-    const zTip = Z_PLAYER + 0.44;
-    const zMid = Z_PLAYER + 0.06;
-    const zBack = Z_PLAYER - 0.24;
-    const zInner = Z_PLAYER + 0.16;
+    const zTip = Z_PLAYER + 0.48;
+    const zMid = Z_PLAYER + 0.08;
+    const zBack = Z_PLAYER - 0.22;
+    const zInner = Z_PLAYER + 0.18;
 
-    // Left & right glowing chevron wings
+    // Holographic center pace chevron projected onto the highway ahead of the nose
     pushRacerTri(
       glow,
       0,
@@ -506,13 +510,13 @@ export function buildRacerFrameGeometry(
       pb,
       alpha,
       1.3,
-      -0.56,
+      -0.54,
       y,
       zBack,
       pr,
       pg,
       pb,
-      alpha * 0.45,
+      alpha * 0.42,
       0.8,
       0,
       y,
@@ -533,13 +537,13 @@ export function buildRacerFrameGeometry(
       pb,
       alpha,
       1.3,
-      0.56,
+      0.54,
       y,
       zBack,
       pr,
       pg,
       pb,
-      alpha * 0.45,
+      alpha * 0.42,
       0.8,
       0,
       y,
@@ -551,7 +555,70 @@ export function buildRacerFrameGeometry(
       1.5,
     );
 
-    // Subtle forward slipstream core under player line
+    // Subtle forward nose-sight rails extending from the foreground cowl toward Z_PLAYER
+    for (const side of [-1, 1] as const) {
+      const innerX = side * 0.72;
+      const outerX = side * 1.38;
+      const tipX = side * 0.48;
+      // Sleek dark-cyan foreground nose wingtip peeking from bottom of cockpit
+      pushRacerTri(
+        solid,
+        innerX,
+        0.14,
+        1.04,
+        0.06,
+        0.14,
+        0.26,
+        0.95,
+        0.55,
+        outerX,
+        0.08,
+        1.04,
+        0.05,
+        0.12,
+        0.24,
+        0.95,
+        0.55,
+        tipX,
+        0.04,
+        1.82,
+        pr * 0.45,
+        pg * 0.65,
+        pb * 0.75,
+        1.0,
+        0.95,
+      );
+      // Glowing nose-guide laser beam hugging the highway surface
+      pushRacerTri(
+        glow,
+        tipX,
+        y,
+        1.78,
+        pr,
+        pg,
+        pb,
+        alpha * 0.55,
+        1.1,
+        tipX + side * 0.12,
+        y,
+        1.78,
+        pr,
+        pg,
+        pb,
+        alpha * 0.25,
+        0.7,
+        side * 0.34,
+        y,
+        zTip + 0.35,
+        pr,
+        pg,
+        pb,
+        0.0,
+        0.0,
+      );
+    }
+
+    // Subtle slipstream core under player line
     pushRacerTri(
       glow,
       -0.22,
@@ -560,7 +627,7 @@ export function buildRacerFrameGeometry(
       pr,
       pg,
       pb,
-      alpha * 0.35,
+      alpha * 0.32,
       0.6,
       0.22,
       y,
@@ -568,7 +635,7 @@ export function buildRacerFrameGeometry(
       pr,
       pg,
       pb,
-      alpha * 0.35,
+      alpha * 0.32,
       0.6,
       0,
       y,
@@ -585,13 +652,16 @@ export function buildRacerFrameGeometry(
   for (const racer of racers) {
     const k = computeRacerKinematics(racer, raceSec);
 
-    // Track closest imminent approach for subtle edge urgency glow
+    // Track closest imminent approach overall + per-side for cockpit blind-spot warnings
+    let sideUrgency = 0;
     if (k.delta < 0 && k.delta > -7.5) {
-      const urgency = 1 - Math.abs(k.delta) / 7.5;
-      if (urgency > imminentOvertake) imminentOvertake = urgency;
-    } else if (k.overtakeFlash > imminentOvertake) {
-      imminentOvertake = k.overtakeFlash;
+      sideUrgency = 1 - Math.abs(k.delta) / 7.5;
+    } else if (k.overtakeFlash > 0) {
+      sideUrgency = k.overtakeFlash;
     }
+    if (sideUrgency > imminentOvertake) imminentOvertake = sideUrgency;
+    if (racer.lane < 0 && sideUrgency > leftAlert) leftAlert = sideUrgency;
+    if (racer.lane >= 0 && sideUrgency > rightAlert) rightAlert = sideUrgency;
 
     if (k.z < 0.72 || k.z > 195) continue;
 
@@ -969,5 +1039,7 @@ export function buildRacerFrameGeometry(
     glow: new Float32Array(glow),
     glowCount: glow.length / RACER_VERTEX_FLOATS,
     imminentOvertake,
+    leftAlert,
+    rightAlert,
   };
 }

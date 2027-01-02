@@ -39,6 +39,7 @@ type Arcade = WebAssembly.Exports & {
 
 export interface ArcadeSceneProps {
   cabinet: RefObject<HTMLDivElement | null>;
+  cockpitRoot: RefObject<HTMLElement | null>;
   timelineData: TimelineDistributionData | null;
   attemptStartedAt: number;
   solvedElapsedMs: number | null;
@@ -111,6 +112,7 @@ function createProgram(
 function startScene(
   canvas: HTMLCanvasElement,
   cabinet: HTMLElement,
+  cockpitRoot: HTMLElement | null,
   wasm: Arcade,
   stateRef: RefObject<LiveSceneState>,
 ): SceneController | undefined {
@@ -198,6 +200,12 @@ function startScene(
   let scale = 1;
   let smoothedRaceSec = 0;
   let smoothedImminent = 0;
+  let smoothedLeftAlert = 0;
+  let smoothedRightAlert = 0;
+  let lastSteerProp = "";
+  let lastLeftProp = "";
+  let lastRightProp = "";
+  let lastBoostProp = "";
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const bounds = new Float32Array(4);
@@ -252,9 +260,36 @@ function startScene(
 
     if (reduced.matches || dt === 0) {
       smoothedImminent = racerFrame.imminentOvertake;
+      smoothedLeftAlert = racerFrame.leftAlert;
+      smoothedRightAlert = racerFrame.rightAlert;
     } else {
-      smoothedImminent +=
-        (racerFrame.imminentOvertake - smoothedImminent) * Math.min(1, dt * 6);
+      const kSmooth = Math.min(1, dt * 6);
+      smoothedImminent += (racerFrame.imminentOvertake - smoothedImminent) * kSmooth;
+      smoothedLeftAlert += (racerFrame.leftAlert - smoothedLeftAlert) * kSmooth;
+      smoothedRightAlert += (racerFrame.rightAlert - smoothedRightAlert) * kSmooth;
+    }
+
+    if (cockpitRoot) {
+      const steerVal = reduced.matches ? "0" : motion[1].toFixed(3);
+      const leftVal = (isSolved ? 0 : smoothedLeftAlert).toFixed(2);
+      const rightVal = (isSolved ? 0 : smoothedRightAlert).toFixed(2);
+      const boostVal = (reduced.matches ? 0 : motion[2]).toFixed(2);
+      if (steerVal !== lastSteerProp) {
+        cockpitRoot.style.setProperty("--cockpit-steer", steerVal);
+        lastSteerProp = steerVal;
+      }
+      if (leftVal !== lastLeftProp) {
+        cockpitRoot.style.setProperty("--cockpit-left-alert", leftVal);
+        lastLeftProp = leftVal;
+      }
+      if (rightVal !== lastRightProp) {
+        cockpitRoot.style.setProperty("--cockpit-right-alert", rightVal);
+        lastRightProp = rightVal;
+      }
+      if (boostVal !== lastBoostProp) {
+        cockpitRoot.style.setProperty("--cockpit-boost", boostVal);
+        lastBoostProp = boostVal;
+      }
     }
 
     raceUniform[0] = smoothedRaceSec;
@@ -486,6 +521,7 @@ function startScene(
 
 export function ArcadeScene({
   cabinet,
+  cockpitRoot,
   timelineData,
   attemptStartedAt,
   solvedElapsedMs,
@@ -546,6 +582,7 @@ export function ArcadeScene({
       activeController = startScene(
         canvas.current,
         cabinet.current,
+        cockpitRoot.current,
         wasm,
         stateRef,
       );
@@ -578,7 +615,7 @@ export function ArcadeScene({
       activeController?.stop();
       controllerRef.current = null;
     };
-  }, [cabinet]);
+  }, [cabinet, cockpitRoot]);
 
   return <canvas ref={canvas} className="rc-scene" aria-hidden="true" />;
 }
