@@ -24,7 +24,7 @@ void main() {
   float cx = 2.0 * (a_pos.x - camX) / (4.2 * aspect);
   float cy = (2.0 * horizon - 1.0) * worldZ + 2.0 * horizon * (a_pos.y - 1.0);
   float zNear = 0.35;
-  float zFar = 80.0;
+  float zFar = 220.0;
   float cz = ((zFar + zNear) * worldZ - 2.0 * zFar * zNear) / (zFar - zNear);
 
   gl_Position = vec4(cx, cy, cz, worldZ);

@@ -10,9 +10,9 @@ uniform float additivePass;
 out vec4 pixel;
 
 void main() {
-  if (v_z < 0.42 || v_z > 74.0) discard;
+  if (v_z < 0.42 || v_z > 200.0) discard;
 
-  float distFade = exp(-max(0.0, v_z - 6.0) * 0.038);
+  float distFade = exp(-max(0.0, v_z - 14.0) * 0.011);
   float nearFade = smoothstep(0.46, 0.95, v_z);
 
   if (additivePass > 0.5) {

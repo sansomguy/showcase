@@ -9,7 +9,7 @@ export const Z_PLAYER = 2.4;
 export const ROAD_HALF_WIDTH = 2.85;
 
 export function computeZPerSec(maxSec: number): number {
-  return Math.max(0.34, Math.min(0.58, 30 / Math.max(45, maxSec)));
+  return Math.max(2.2, Math.min(3.4, 160 / Math.max(45, maxSec)));
 }
 
 function hash2(a: number, b: number): number {
@@ -65,7 +65,7 @@ export function buildPeakTerrainMesh(
   const zPerSec = computeZPerSec(maxSec);
   const out: number[] = [];
 
-  const slices = 88;
+  const slices = 112;
   const tStart = -6;
   const tEnd = maxSec + 18;
   const dt = (tEnd - tStart) / slices;
@@ -81,8 +81,8 @@ export function buildPeakTerrainMesh(
   const hasGuess = maxGuess > 0.01;
   const hasOracle = maxOracle > 0.01;
 
-  // Lateral stations from just outside the glowing rail outward to the foothills
-  const lateralStations = [2.85, 3.85, 5.25, 7.1, 9.6, 12.6, 16.2];
+  // Lateral stations from just outside the glowing rail outward to the alpine foothills
+  const lateralStations = [2.85, 4.1, 6.0, 8.8, 12.6, 17.5, 23.0];
   const profileEnvelope = [0.0, 0.42, 0.92, 1.0, 0.72, 0.34, 0.0];
   const cols = lateralStations.length;
 
@@ -136,22 +136,22 @@ export function buildPeakTerrainMesh(
 
         const seed = side < 0 ? 13 : 37;
         const crag = hash2(i + seed, c * 7 + seed);
-        const ridgeJitter = isEdge ? 0 : (crag - 0.5) * 0.55;
-        const tJitter = isEdge ? 0 : (hash2(i * 3, c + seed) - 0.5) * dt * 0.35;
+        const ridgeJitter = isEdge ? 0 : (crag - 0.5) * 0.9;
+        const tJitter = isEdge ? 0 : (hash2(i * 3, c + seed) - 0.5) * dt * 0.32;
 
-        // Low ambient foothills when no stats sit at this timestamp; tall crystalline peaks where density spikes
-        const ambient = env * (0.24 + crag * 0.28);
-        const statBoost = env * sideStat * (2.65 + crag * 1.15);
+        // Low ambient foothills when no stats sit at this timestamp; towering crystalline peaks where density spikes
+        const ambient = env * (0.55 + crag * 0.65);
+        const statBoost = env * sideStat * (6.2 + crag * 2.8);
         // Secondary outer ridge variation for jagged multi-peak alpine silhouettes
         const secondRidge =
           c === 4
-            ? sideStat * (0.55 + hash2(i + 71, seed) * 0.75)
+            ? sideStat * (1.35 + hash2(i + 71, seed) * 1.7)
             : c === 2
-              ? sideStat * (0.25 + hash2(i + 19, seed) * 0.45)
+              ? sideStat * (0.6 + hash2(i + 19, seed) * 1.0)
               : 0;
 
         const y = isEdge ? 0 : ambient + statBoost + secondRidge;
-        const heightNorm = Math.min(1.25, y / 3.4);
+        const heightNorm = Math.min(1.25, y / 8.2);
 
         row.push({
           x: side * (baseLat + ridgeJitter),
@@ -275,10 +275,10 @@ export function buildPeakTerrainMesh(
 
       // Flanking vertical beacon spires rising above the summit
       const spireSide = oracleRatio >= 0.5 ? 1 : -1;
-      const spireX = spireSide * 6.4;
-      const spireBaseY = 1.6 + peak.height * 1.4;
-      const spireTopY = spireBaseY + 1.85;
-      const spireW = 0.22;
+      const spireX = spireSide * 8.2;
+      const spireBaseY = 3.8 + peak.height * 3.8;
+      const spireTopY = spireBaseY + 3.8;
+      const spireW = 0.42;
 
       pushPeakTri(
         out,
@@ -317,7 +317,7 @@ export function buildPeakTerrainMesh(
         0.9,
         1,
         spireX,
-        spireBaseY - 0.55,
+        spireBaseY - 1.15,
         t,
         oracleRatio,
         0.7,
@@ -405,9 +405,9 @@ export function computeRacerKinematics(
   raceSec: number,
 ): RacerKinematics {
   const delta = raceSec - racer.solveSec;
-  const slope = 0.56;
-  const spanBehind = 1.55;
-  const spanAhead = 46.0;
+  const slope = 2.8;
+  const spanBehind = 1.75;
+  const spanAhead = 150.0;
 
   const z =
     delta < 0
@@ -415,21 +415,20 @@ export function computeRacerKinematics(
       : Z_PLAYER + spanAhead * (1 - Math.exp((-delta * slope) / spanAhead));
 
   // Smooth lateral overtake curve: pulls slightly wider right as it sweeps past the player
-  const passBell = Math.exp(-(delta * delta) / 7.5);
+  const passBell = Math.exp(-(delta * delta) / 4.5);
   const sideSign = racer.lane >= 0 ? 1 : -1;
-  const weave = Math.sin(raceSec * 0.8 + racer.phase) * 0.16;
-  const x = racer.lane + sideSign * passBell * 0.28 + weave;
+  const weave = Math.sin(raceSec * 1.4 + racer.phase) * 0.18;
 
   // Banking roll peaks as the racer swings around the player's flank
   const roll =
-    sideSign * (-delta * Math.exp(-(delta * delta) / 6.0) * 0.22) +
-    Math.cos(raceSec * 0.8 + racer.phase) * 0.06;
+    sideSign * (-delta * Math.exp(-(delta * delta) / 4.0) * 0.26) +
+    Math.cos(raceSec * 1.4 + racer.phase) * 0.08;
 
   // Subtle hover suspension riding across the landscape
-  const y = 0.045 + Math.sin(raceSec * 5.2 + racer.phase) * 0.014;
+  const y = 0.045 + Math.sin(raceSec * 7.5 + racer.phase) * 0.016;
   const overtakeFlash = Math.max(0, 1 - Math.abs(delta) / 1.15);
 
-  return { z, x, y, roll, overtakeFlash, delta };
+  return { z, x: racer.lane + sideSign * passBell * 0.3 + weave, y, roll, overtakeFlash, delta };
 }
 
 function pushRacerTri(
@@ -594,7 +593,7 @@ export function buildRacerFrameGeometry(
       imminentOvertake = k.overtakeFlash;
     }
 
-    if (k.z < 0.72 || k.z > 62) continue;
+    if (k.z < 0.72 || k.z > 195) continue;
 
     const cosR = Math.cos(k.roll);
     const sinR = Math.sin(k.roll);

@@ -12,9 +12,9 @@ uniform vec4 motion;
 out vec4 pixel;
 
 void main() {
-  if (v_z < 0.42 || v_z > 76.0) discard;
+  if (v_z < 0.42 || v_z > 210.0) discard;
 
-  float distFade = exp(-max(0.0, v_z - 5.0) * 0.042);
+  float distFade = exp(-max(0.0, v_z - 12.0) * 0.011);
   float nearFade = smoothstep(0.45, 1.35, v_z);
 
   vec3 cyan = vec3(0.14, 0.90, 1.0);
@@ -58,6 +58,6 @@ void main() {
   vec3 horizonFog = vec3(0.22, 0.04, 0.34);
   col = mix(horizonFog, col, distFade);
 
-  float alpha = (0.86 + summit * 0.12) * nearFade * (1.0 - smoothstep(42.0, 76.0, v_z));
+  float alpha = (0.86 + summit * 0.12) * nearFade * (1.0 - smoothstep(135.0, 210.0, v_z));
   pixel = vec4(col, alpha);
 }

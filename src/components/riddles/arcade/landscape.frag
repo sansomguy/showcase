@@ -58,32 +58,34 @@ vec3 road(vec2 uv) {
   float z = 1. / depth;
   float camX = motion.y * .55;
   float worldX = (uv.x - .5) * aspect * 4.2 * z + camX;
-  float scroll = race.y > 0. ? race.x * race.y * 2.2 : motion.x * 2.0;
-  vec2 grid = vec2(worldX, z * 2.2 + scroll);
+  float gridFreq = 2.8;
+  float scroll = race.y > 0. ? race.x * race.y * gridFreq : motion.x * 9.0;
+  vec2 grid = vec2(worldX, z * gridFreq + scroll);
   vec2 widths = max(fwidth(grid), vec2(.0001));
   vec2 lines = abs(fract(grid - .5) - .5) / widths;
   float line = min(lines.x, lines.y);
-  float fog = exp(-max(0., z - 2.4) * .045);
-  float intensity = (.82 * exp(-line * line * 1.25) + .24 * exp(-line * .25)) * fog;
+  float fog = exp(-max(0., z - 3.0) * .018);
+  float intensity = (.84 * exp(-line * line * 1.25) + .26 * exp(-line * .25)) * fog;
 
   vec3 color = vec3(.022,.008,.089) + vec3(.18,.03,.40) * exp(-depth * 5.8);
   vec3 tint = mix(vec3(.21,.17,.95), vec3(.047,.58,1.), smoothstep(.15,.92,depth));
   tint = mix(tint, vec3(.88,.04,.47), smoothstep(2.85, 9.5, abs(worldX)) * .68);
-  color += tint * intensity * (.84 - depth * .32 + motion.z * .35);
+  color += tint * intensity * (.88 - depth * .28 + motion.z * .38);
 
-  // Subtle center lane guide so player chevron & overtaking lanes read clearly
+  // High-speed dashed center lane guide so player chevron & overtaking lanes read clearly
   float centerGuide = abs(worldX) / max(widths.x, .001);
-  float dash = smoothstep(.15, .4, fract(grid.y * .5));
-  color += vec3(.16,.65,1.) * exp(-centerGuide * 1.6) * .22 * dash * fog;
+  float dash = smoothstep(.12, .38, fract(grid.y * .35));
+  color += vec3(.20,.74,1.) * exp(-centerGuide * 1.5) * .30 * dash * fog;
 
-  // Twin luminous highway rails flanking the racing corridor at worldX = +-2.85
+  // Twin luminous highway rails flanking the racing corridor at worldX = +-2.85 with racing pulses
   float rail = abs(abs(worldX) - 2.85) / max(widths.x, .001);
+  float railPulse = .72 + .28 * smoothstep(.2, .65, fract(grid.y * .22));
   vec3 railTint = mix(vec3(.04,.74,1.), vec3(1.,.74,.22), race.z * .45);
-  color += railTint * (exp(-rail * .95) + .24 * exp(-rail * .085)) * (.55 + .45 * fog);
+  color += railTint * railPulse * (exp(-rail * .95) + .26 * exp(-rail * .085)) * (.55 + .45 * fog);
 
-  // Reflected neon wave sweeping down the highway
-  float reflection = 7.5 + 1.4 * sin(motion.w * .85);
-  color += vec3(.75,.02,.46) * exp(-abs(z - reflection) * .35) * intensity * .9;
+  // Reflected neon wave sweeping rapidly down the highway
+  float reflection = 10.0 + 4.5 * sin(motion.w * 2.1);
+  color += vec3(.75,.02,.46) * exp(-abs(z - reflection) * .22) * intensity * .95;
 
   // Warm amber urgency glow near foreground when a solve racer is closing in behind you
   float approachGlow = race.z * smoothstep(.42, 1., depth) * exp(-abs(worldX) * .24);
