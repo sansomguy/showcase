@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Trophy, X } from "lucide-react";
 import { ArcadeScene } from "./arcade/ArcadeScene";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   BootstrapPayload,
   ChamberEvent,
@@ -18,6 +18,7 @@ import type {
   WsConnectionInfo,
   WsServerMessage,
 } from "~/utils/riddles/schemas";
+import { buildTimelineDistribution } from "~/utils/riddles/timeline";
 import { RiddleContribution } from "./RiddleContribution";
 import { RiddleMonolith } from "./RiddleMonolith";
 
@@ -72,21 +73,32 @@ export function RiddleChamber() {
 
   // Per-load attempt timer: intentionally NOT persisted so page refresh resets it
   const attemptStartedAtRef = useRef<number>(Date.now());
+  const [attemptStartedAt, setAttemptStartedAt] = useState<number>(
+    () => attemptStartedAtRef.current,
+  );
   const [liveElapsedMs, setLiveElapsedMs] = useState(0);
   const [solvedElapsedMs, setSolvedElapsedMs] = useState<number | null>(null);
   const [playerAttemptTimesMs, setPlayerAttemptTimesMs] = useState<number[]>(
     [],
   );
+  const [highlightedPeakSec, setHighlightedPeakSec] = useState<number | null>(
+    null,
+  );
+  const [pulseSignal, setPulseSignal] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
   const activeRiddleIdRef = useRef<string | null>(null);
   activeRiddleIdRef.current = activeLevel?.riddleId ?? null;
 
   const resetTimer = useCallback(() => {
-    attemptStartedAtRef.current = Date.now();
+    const now = Date.now();
+    attemptStartedAtRef.current = now;
+    setAttemptStartedAt(now);
     setLiveElapsedMs(0);
     setSolvedElapsedMs(null);
     setPlayerAttemptTimesMs([]);
+    setHighlightedPeakSec(null);
+    setPulseSignal((prev) => prev + 1);
   }, []);
 
   const loadBootstrap = useCallback(async () => {
@@ -166,11 +178,13 @@ export function RiddleChamber() {
     if (result.correct) {
       setSolvedElapsedMs(eventTime);
       setLiveElapsedMs(eventTime);
+      setPulseSignal((prev) => prev + 1);
       setLastFeedback({
         kind: "solved",
         text: `Solved in ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.`,
       });
     } else {
+      setPulseSignal((prev) => prev + 1);
       setLastFeedback({
         kind: "wrong",
         text: "Not quite — logged on the timeline.",
@@ -436,9 +450,31 @@ export function RiddleChamber() {
     }
   };
 
+  const displayMs = solvedElapsedMs ?? liveElapsedMs;
+  const timelineData = useMemo(() => {
+    if (!activeLevel) return null;
+    return buildTimelineDistribution(
+      activeLevel.events,
+      activeLevel.participant.handle,
+      displayMs,
+    );
+  }, [activeLevel, displayMs]);
+
+  const isRacePaused = Boolean(
+    !activeLevel || completion || progress?.allCompleted,
+  );
+
   return (
     <main className="riddle-chamber">
-      <ArcadeScene cabinet={cabinet} />
+      <ArcadeScene
+        cabinet={cabinet}
+        timelineData={timelineData}
+        attemptStartedAt={attemptStartedAt}
+        solvedElapsedMs={solvedElapsedMs}
+        isPaused={isRacePaused}
+        highlightedPeakSec={highlightedPeakSec}
+        pulseSignal={pulseSignal}
+      />
       <nav className="rc-nav" aria-label="Arcade">
         <Link to="/experiments/">
           <ArrowLeft size={18} /> Exit arcade
@@ -510,10 +546,11 @@ export function RiddleChamber() {
             <div className="rc-offline">
               <p className="rc-mono">Entering the chamber…</p>
             </div>
-          ) : activeLevel && progress && quota ? (
+          ) : activeLevel && timelineData && progress && quota ? (
             <RiddleMonolith
               key={activeLevel.riddleId}
               level={activeLevel}
+              timelineData={timelineData}
               progress={progress}
               quota={quota}
               globalPaused={Boolean(globalBudget?.paused)}
@@ -526,6 +563,7 @@ export function RiddleChamber() {
               submittingHint={submittingHint}
               onSubmitGuess={handleGuess}
               onAskOracle={handleAskOracle}
+              onHighlightPeak={setHighlightedPeakSec}
               completion={completion}
               actionError={actionError}
               givingUp={levelAction === "give-up"}

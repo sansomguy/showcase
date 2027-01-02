@@ -226,22 +226,62 @@ body:has(.riddle-chamber) {
 .rc-cabinet {
   position: relative;
   padding: 2px;
+  background: transparent;
+  clip-path: var(--cuts);
+}
+.rc-cabinet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
   background: linear-gradient(
     115deg,
-    #90ffff,
-    #06cdff 27%,
-    #8761ff 56%,
-    #fe42bc 84%,
-    #ffacdc
+    rgba(144, 255, 255, 0.88),
+    rgba(6, 205, 255, 0.82) 27%,
+    rgba(135, 97, 255, 0.78) 56%,
+    rgba(254, 66, 188, 0.84) 84%,
+    rgba(255, 172, 220, 0.88)
   );
-  clip-path: var(--cuts);
+  clip-path: polygon(
+    evenodd,
+    24px 0,
+    calc(100% - 24px) 0,
+    100% 24px,
+    100% calc(100% - 24px),
+    calc(100% - 24px) 100%,
+    24px 100%,
+    0 calc(100% - 24px),
+    0 24px,
+    24px 0,
+    25px 2px,
+    2px 25px,
+    2px calc(100% - 25px),
+    25px calc(100% - 2px),
+    calc(100% - 25px) calc(100% - 2px),
+    calc(100% - 2px) calc(100% - 25px),
+    calc(100% - 2px) 25px,
+    calc(100% - 25px) 2px,
+    25px 2px
+  );
 }
 .rc-display {
   position: relative;
   background:
-    radial-gradient(ellipse at top left, #0d1f3a, transparent 47%),
-    radial-gradient(ellipse at bottom right, #190e35, transparent 50%), #07081e;
-  padding: clamp(20px, 3vh, 31px) clamp(20px, 4vw, 48px) 24px;
+    radial-gradient(
+      ellipse at top left,
+      rgba(13, 31, 58, 0.34),
+      transparent 52%
+    ),
+    radial-gradient(
+      ellipse at bottom right,
+      rgba(25, 14, 53, 0.34),
+      transparent 54%
+    ),
+    rgba(6, 7, 24, 0.34);
+  backdrop-filter: blur(2.5px) saturate(1.12);
+  -webkit-backdrop-filter: blur(2.5px) saturate(1.12);
+  padding: clamp(18px, 2.8vh, 28px) clamp(20px, 4vw, 46px) 22px;
   clip-path: var(--cuts);
 }
 .rc-display::before,
@@ -284,6 +324,7 @@ body:has(.riddle-chamber) {
   font: 700 14px var(--title);
   letter-spacing: 0.1em;
   color: var(--cyan);
+  text-shadow: 0 1px 8px rgba(4, 3, 20, 0.92);
 }
 .rc-level span {
   color: #999cc5;
@@ -337,17 +378,23 @@ body:has(.riddle-chamber) {
     500 clamp(22px, min(2.2vw, 3.4vh), 28px)/1.38 "Chakra Petch",
     sans-serif;
   letter-spacing: 0.009em;
-  color: #f5f6ff;
-  text-shadow: 0 0 12px #78b9ff44;
-  margin: clamp(25px, 3.7vh, 39px) auto 12px;
+  color: #f8faff;
+  text-shadow:
+    0 2px 12px rgba(4, 3, 20, 0.96),
+    0 0 22px rgba(4, 5, 24, 0.88),
+    0 0 12px #78b9ff55;
+  margin: clamp(22px, 3.2vh, 34px) auto 10px;
 }
 .riddle-chamber .rc-byline {
-  color: #b4a9de;
+  color: #d1c9f5;
   text-align: center;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.16em;
-  margin-bottom: clamp(22px, 3.6vh, 34px);
+  text-shadow:
+    0 1px 8px rgba(4, 3, 20, 0.95),
+    0 0 12px rgba(4, 3, 20, 0.85);
+  margin-bottom: clamp(18px, 3vh, 30px);
 }
 .rc-byline::before {
   content: "— ";
@@ -365,16 +412,23 @@ body:has(.riddle-chamber) {
   flex: 1;
   min-width: 0;
   padding: 0 15px;
-  border: 1px solid #5182ac;
-  background-color: #030715;
+  border: 1px solid rgba(81, 162, 212, 0.65);
+  background-color: rgba(4, 8, 24, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   color: var(--cyan);
-  box-shadow: inset 0 0 21px #1e619229;
+  box-shadow: inset 0 0 21px rgba(30, 97, 146, 0.2);
+  transition:
+    background-color 0.16s,
+    border-color 0.16s,
+    box-shadow 0.16s;
 }
 .rc-input:focus-within {
   border-color: var(--cyan);
+  background-color: rgba(4, 9, 28, 0.6);
   box-shadow:
     inset 0 0 13px #007da63b,
-    0 0 9px #057fc75e;
+    0 0 12px #057fc775;
 }
 .rc-monolith--wrong .rc-input {
   border-color: var(--pink);
@@ -382,23 +436,28 @@ body:has(.riddle-chamber) {
 .riddle-chamber input[type="text"],
 .riddle-chamber textarea {
   display: block;
-  background: #04071c;
+  background: rgba(4, 7, 28, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   width: 100%;
   border-radius: 0;
-  border: 1px solid #5182ac;
+  border: 1px solid rgba(81, 162, 212, 0.62);
   min-width: 0;
   padding: 11px;
   color: white;
   font: 400 16px/1.5 var(--mono);
+  text-shadow: 0 1px 6px rgba(3, 3, 18, 0.85);
 }
 .riddle-chamber .rc-input input[type="text"] {
   border: 0;
   outline: 0;
   background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   height: 52px;
 }
 .riddle-chamber ::placeholder {
-  color: #898fb5;
+  color: #a9b1dc;
   opacity: 1;
 }
 .riddle-chamber textarea {
@@ -409,14 +468,15 @@ body:has(.riddle-chamber) {
 .riddle-chamber .rc-btn-primary:disabled,
 .riddle-chamber .rc-btn-primary:enabled:hover {
   padding: 12px 25px;
-  background: var(--cyan);
+  background: rgba(83, 250, 255, 0.86);
   color: #051128;
   clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 0 100%);
   opacity: 1;
   font-weight: 900;
+  box-shadow: 0 0 16px rgba(83, 250, 255, 0.28);
 }
 .riddle-chamber .rc-btn-primary:enabled:hover {
-  background: #c5ffff;
+  background: rgba(197, 255, 255, 0.94);
 }
 .riddle-chamber .rc-btn-primary:focus-visible {
   box-shadow:
@@ -431,7 +491,8 @@ body:has(.riddle-chamber) {
   font: 400 13px var(--mono);
   letter-spacing: 0.035em;
   text-transform: none;
-  color: #c4c5e4;
+  color: #dadcf7;
+  text-shadow: 0 1px 8px rgba(4, 3, 20, 0.95);
 }
 .rc-oracle-toggle > button:first-child {
   color: #e2a5ff;
@@ -462,8 +523,10 @@ body:has(.riddle-chamber) {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--line);
-  background: #080d23;
+  border: 1px solid rgba(102, 100, 168, 0.52);
+  background: rgba(8, 13, 35, 0.64);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
 }
 .rc-verdict-title {
   color: var(--muted);
@@ -588,48 +651,60 @@ body:has(.riddle-chamber) {
   box-shadow: 0 0 8px #51ffb6;
 }
 
-/* Timing instrument */
+/* Timing instrument & track radar */
 .riddle-chamber .rc-timeline {
   display: grid;
-  grid-template-columns: 175px 1fr;
+  grid-template-columns: 185px 1fr;
   align-items: center;
-  gap: 20px;
-  padding-top: 21px;
+  gap: 18px;
+  padding-top: 18px;
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid rgba(112, 114, 184, 0.42);
 }
 .rc-timer-label,
 .rc-compare-block,
 .rc-legend,
 .rc-axis-ticks {
-  color: var(--muted);
+  color: #c8caf0;
   font-size: 12px;
+  text-shadow: 0 1px 6px rgba(4, 3, 20, 0.92);
 }
 .rc-timer-label {
   letter-spacing: 0.14em;
 }
 .rc-timer-value {
   display: block;
-  font: 700 31px/1.5 var(--title);
+  font: 700 31px/1.45 var(--title);
   font-variant-numeric: tabular-nums;
   color: var(--pink);
-  text-shadow: 0 0 14px #ff228577;
+  text-shadow:
+    0 2px 10px rgba(4, 3, 20, 0.92),
+    0 0 14px #ff228577;
 }
 .rc-compare-block strong {
   color: white;
+}
+.rc-compare-block--urgent {
+  color: var(--amber);
+  text-shadow:
+    0 1px 8px rgba(4, 3, 20, 0.95),
+    0 0 12px rgba(255, 198, 74, 0.55);
+}
+.rc-compare-block--urgent strong {
+  color: #fff2c2;
 }
 .rc-plot-wrap {
   min-width: 0;
 }
 .rc-plot-stage {
   position: relative;
-  height: 80px;
+  height: 70px;
   background-image:
-    linear-gradient(to right, #8075df22 1px, transparent 1px),
-    linear-gradient(to bottom, #8075df22 1px, transparent 1px);
+    linear-gradient(to right, rgba(128, 117, 223, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(128, 117, 223, 0.12) 1px, transparent 1px);
   background-size:
     12.5% 100%,
-    100% 23.125%;
+    100% 25%;
 }
 .rc-plot-svg {
   width: 100%;
@@ -637,13 +712,13 @@ body:has(.riddle-chamber) {
   overflow: visible;
 }
 .rc-veil-rect {
-  fill: #9084fa0c;
+  fill: rgba(144, 132, 250, 0.08);
 }
 .rc-axis-line {
-  stroke: #60618c;
+  stroke: rgba(116, 120, 178, 0.65);
 }
 .rc-median-line {
-  stroke: #c4b3eb;
+  stroke: rgba(255, 212, 106, 0.65);
   stroke-dasharray: 3 4;
 }
 .rc-peak-anchor {
@@ -677,6 +752,31 @@ body:has(.riddle-chamber) {
   stroke: white;
   stroke-width: 1.6;
 }
+.rc-racer-chevron {
+  position: absolute;
+  bottom: 7px;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+  background: rgba(255, 212, 106, 0.72);
+  clip-path: polygon(0 12%, 100% 50%, 0 88%, 28% 50%);
+  filter: drop-shadow(0 0 4px rgba(255, 198, 74, 0.55));
+  transition:
+    background 0.2s,
+    filter 0.2s,
+    transform 0.2s;
+}
+.rc-racer-chevron--closing {
+  background: #ffe38f;
+  transform: translate(-50%, 50%) scale(1.25);
+  filter: drop-shadow(0 0 7px rgba(255, 212, 106, 0.95));
+}
+.rc-racer-chevron--passed {
+  background: #fff3c4;
+  transform: translate(-50%, 50%) scale(1.18);
+  filter: drop-shadow(0 0 8px #ffb830) drop-shadow(-4px 0 6px #ff7b1c);
+}
 .rc-playhead-dot,
 .riddle-chamber .rc-peak-node {
   position: absolute;
@@ -685,7 +785,7 @@ body:has(.riddle-chamber) {
   min-height: 0;
   width: 21px;
   height: 21px;
-  background: #100d2c;
+  background: rgba(16, 13, 44, 0.72);
   font: 400 11px var(--mono);
   border: 1px solid currentColor;
   box-shadow: 0 0 8px #2fc3fa77;
@@ -709,7 +809,7 @@ body:has(.riddle-chamber) {
 }
 .riddle-chamber .rc-peak-node:enabled:hover,
 .riddle-chamber .rc-peak-node--active {
-  background: #332453;
+  background: rgba(51, 36, 83, 0.88);
   color: white;
 }
 .rc-axis-ticks {
@@ -738,11 +838,24 @@ body:has(.riddle-chamber) {
   background: currentColor;
   box-shadow: 0 0 4px currentColor;
 }
+.rc-swatch-racer {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: var(--amber);
+  clip-path: polygon(0 12%, 100% 50%, 0 88%, 28% 50%);
+  filter: drop-shadow(0 0 4px var(--amber));
+}
 .rc-legend-hint {
   color: #e0e1ff;
 }
 .rc-peak-tray {
   grid-column: 1/-1;
+  padding: 12px 14px;
+  border: 1px solid rgba(102, 100, 168, 0.45);
+  background: rgba(7, 10, 30, 0.68);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 .rc-peak-tray-header {
   font-size: 12px;

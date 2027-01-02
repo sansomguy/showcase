@@ -6,10 +6,12 @@ import type {
   PlayerProgress,
   QuotaStatus,
 } from "~/utils/riddles/schemas";
+import type { TimelineDistributionData } from "~/utils/riddles/timeline";
 import { TimelineDistribution } from "./TimelineDistribution";
 
 interface RiddleMonolithProps {
   level: LevelSnapshot;
+  timelineData: TimelineDistributionData;
   progress: PlayerProgress;
   quota: QuotaStatus;
   globalPaused: boolean;
@@ -22,6 +24,7 @@ interface RiddleMonolithProps {
   submittingHint: boolean;
   onSubmitGuess: (guess: string) => Promise<void>;
   onAskOracle: (question: string) => Promise<void>;
+  onHighlightPeak: (centerSec: number | null) => void;
   completion: LevelCompletion | null;
   actionError: string | null;
   givingUp: boolean;
@@ -31,6 +34,7 @@ interface RiddleMonolithProps {
 
 export function RiddleMonolith({
   level,
+  timelineData,
   progress,
   quota,
   globalPaused,
@@ -43,6 +47,7 @@ export function RiddleMonolith({
   submittingHint,
   onSubmitGuess,
   onAskOracle,
+  onHighlightPeak,
   completion,
   actionError,
   givingUp,
@@ -236,11 +241,11 @@ export function RiddleMonolith({
         </p>
       ) : null}
       <TimelineDistribution
-        events={level.events}
-        currentHandle={level.participant.handle}
+        data={timelineData}
         liveElapsedMs={liveElapsedMs}
         solvedElapsedMs={solvedElapsedMs}
         playerAttemptTimesMs={playerAttemptTimesMs}
+        onHighlightPeak={onHighlightPeak}
       />
     </article>
   );

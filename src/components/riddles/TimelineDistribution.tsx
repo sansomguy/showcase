@@ -1,25 +1,24 @@
-import { useMemo, useState } from "react";
-import type { ChamberEvent } from "~/utils/riddles/schemas";
+import { useEffect, useMemo, useState } from "react";
 import {
-  buildTimelineDistribution,
   categoryLabel,
   formatClock,
   formatShortSec,
   sampleTotalHeightAt,
   type InteractionCategory,
+  type TimelineDistributionData,
 } from "~/utils/riddles/timeline";
 
 interface TimelineDistributionProps {
-  events: ChamberEvent[];
-  currentHandle: string;
+  data: TimelineDistributionData;
   liveElapsedMs: number;
   solvedElapsedMs: number | null;
   playerAttemptTimesMs: number[];
+  onHighlightPeak?: (centerSec: number | null) => void;
 }
 
 const VIEW_W = 1000;
-const VIEW_H = 160;
-const BASE_Y = 148;
+const VIEW_H = 140;
+const BASE_Y = 124;
 const TOP_PAD = 18;
 const PLOT_H = BASE_Y - TOP_PAD;
 
@@ -55,13 +54,14 @@ function buildTickSecs(maxSec: number): number[] {
 }
 
 export function TimelineDistribution({
-  events,
-  currentHandle,
+  data,
   liveElapsedMs,
   solvedElapsedMs,
   playerAttemptTimesMs,
+  onHighlightPeak,
 }: TimelineDistributionProps) {
   const [selectedPeakId, setSelectedPeakId] = useState<string | null>(null);
+  const [hoveredPeakSec, setHoveredPeakSec] = useState<number | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<
     "all" | InteractionCategory
   >("all");
@@ -69,19 +69,33 @@ export function TimelineDistribution({
   const displayMs = solvedElapsedMs ?? liveElapsedMs;
   const displaySec = displayMs / 1000;
 
-  const data = useMemo(
-    () => buildTimelineDistribution(events, currentHandle, displayMs),
-    [events, currentHandle, displayMs],
-  );
-
   const selectedPeak = selectedPeakId
     ? (data.peaks.find((peak) => peak.id === selectedPeakId) ?? null)
     : null;
+
+  useEffect(() => {
+    onHighlightPeak?.(hoveredPeakSec ?? selectedPeak?.centerSec ?? null);
+  }, [hoveredPeakSec, selectedPeak?.centerSec, onHighlightPeak]);
+
+  useEffect(() => {
+    return () => {
+      onHighlightPeak?.(null);
+    };
+  }, [onHighlightPeak]);
 
   const playheadPct = Math.min(
     100,
     Math.max(0, (displaySec / data.maxSec) * 100),
   );
+
+  // Combine Guess + Oracle curve for the peak terrain silhouette (Solves are shown separately as racers)
+  const terrainCurve = useMemo(() => {
+    const raw = data.xs.map((_, i) => data.guess[i] + data.oracle[i]);
+    const peak = Math.max(...raw, 0.001);
+    const hasTerrain = raw.some((v) => v > 0.01);
+    return hasTerrain ? raw.map((v) => v / peak) : raw;
+  }, [data.xs, data.guess, data.oracle]);
+
   const playheadY = BASE_Y - sampleTotalHeightAt(data, displaySec) * PLOT_H;
   const playheadYPct = (playheadY / VIEW_H) * 100;
 
@@ -97,10 +111,21 @@ export function TimelineDistribution({
       : selectedPeak.items.filter((item) => item.category === categoryFilter)
     : [];
 
+  const {
+    solveCount,
+    medianSolveSec,
+    fasterThanPct,
+    overtakenCount,
+    nextRacerInSec,
+  } = data.comparison;
+
+  const racerUrgent =
+    solvedElapsedMs === null && nextRacerInSec !== null && nextRacerInSec <= 8;
+
   return (
     <section
       className="rc-timeline"
-      aria-label="Elapsed time vs chamber interaction distribution"
+      aria-label="Elapsed race timer and level peak radar"
     >
       <div className="rc-timer-row">
         <div className="rc-timer-block">
@@ -112,14 +137,46 @@ export function TimelineDistribution({
           </span>
         </div>
 
-        <div className="rc-compare-block">
-          {data.comparison.medianSolveSec !== null ? (
+        <div
+          className={`rc-compare-block ${racerUrgent ? "rc-compare-block--urgent" : ""}`}
+        >
+          {solveCount === 0 ? (
+            "No solve racers yet"
+          ) : solvedElapsedMs !== null ? (
             <>
-              Median{" "}
-              <strong>{formatShortSec(data.comparison.medianSolveSec)}</strong>
+              {fasterThanPct === 100
+                ? "Ahead of entire pack"
+                : `Faster than ${fasterThanPct}%`}
+              {medianSolveSec !== null ? (
+                <>
+                  {" · "}Median{" "}
+                  <strong>{formatShortSec(medianSolveSec)}</strong>
+                </>
+              ) : null}
+            </>
+          ) : overtakenCount === 0 && nextRacerInSec !== null ? (
+            <>
+              Leading pack · 1st racer in{" "}
+              <strong>{formatShortSec(nextRacerInSec)}</strong>
+            </>
+          ) : nextRacerInSec !== null ? (
+            <>
+              <strong>
+                {overtakenCount}/{solveCount}
+              </strong>{" "}
+              racers ahead · Next in{" "}
+              <strong>{formatShortSec(nextRacerInSec)}</strong>
             </>
           ) : (
-            "No solves yet"
+            <>
+              All <strong>{solveCount}</strong> racers ahead
+              {medianSolveSec !== null ? (
+                <>
+                  {" · "}Median{" "}
+                  <strong>{formatShortSec(medianSolveSec)}</strong>
+                </>
+              ) : null}
+            </>
           )}
         </div>
       </div>
@@ -134,11 +191,11 @@ export function TimelineDistribution({
           >
             <defs>
               <linearGradient id="rc-density" x1="0" y1="0" x2="0" y2="1">
-                <stop stopColor="#70dbff" stopOpacity=".27" />
-                <stop offset="1" stopColor="#5a41ec" stopOpacity=".04" />
+                <stop stopColor="#53faff" stopOpacity=".24" />
+                <stop offset="1" stopColor="#5a41ec" stopOpacity=".02" />
               </linearGradient>
             </defs>
-            {/* Elapsed time veil sweeping left -> live playhead */}
+            {/* Elapsed sweep veil */}
             <rect
               className="rc-veil-rect"
               x={0}
@@ -147,7 +204,7 @@ export function TimelineDistribution({
               height={PLOT_H}
             />
 
-            {/* Baseline */}
+            {/* Highway baseline */}
             <line
               className="rc-axis-line"
               x1={0}
@@ -157,7 +214,7 @@ export function TimelineDistribution({
               vectorEffect="non-scaling-stroke"
             />
 
-            {/* Median solve marker */}
+            {/* Median solve pace gate */}
             {medianPct !== null ? (
               <line
                 className="rc-median-line"
@@ -181,10 +238,10 @@ export function TimelineDistribution({
               />
             ) : null}
 
-            {/* Layered multi-modal KDE curves */}
+            {/* Guess & Oracle terrain peak profiles */}
             <path
               className="rc-area-total"
-              d={buildAreaPath(data.xs, data.total, data.maxSec)}
+              d={buildAreaPath(data.xs, terrainCurve, data.maxSec)}
             />
             <path
               className="rc-line-guess"
@@ -194,11 +251,6 @@ export function TimelineDistribution({
             <path
               className="rc-line-oracle"
               d={buildLinePath(data.xs, data.oracle, data.maxSec)}
-              vectorEffect="non-scaling-stroke"
-            />
-            <path
-              className="rc-line-solve"
-              d={buildLinePath(data.xs, data.solve, data.maxSec)}
               vectorEffect="non-scaling-stroke"
             />
 
@@ -229,7 +281,35 @@ export function TimelineDistribution({
             />
           </svg>
 
-          {/* Live playhead dot (HTML so aspect ratio never skews) */}
+          {/* Solve racers plotted as overtaking chevrons along the track baseline */}
+          {data.solveRacers.map((racer) => {
+            const xPct = Math.min(
+              98,
+              Math.max(2, (racer.solveSec / data.maxSec) * 100),
+            );
+            const passed = displaySec >= racer.solveSec;
+            const closing =
+              !passed &&
+              solvedElapsedMs === null &&
+              racer.solveSec - displaySec <= 8;
+            return (
+              <span
+                key={racer.id}
+                className={`rc-racer-chevron ${
+                  passed
+                    ? "rc-racer-chevron--passed"
+                    : closing
+                      ? "rc-racer-chevron--closing"
+                      : ""
+                }`}
+                style={{ left: `${xPct}%` }}
+                title={`${racer.actorHandle} solved at ${formatShortSec(racer.solveSec)}`}
+                aria-hidden="true"
+              />
+            );
+          })}
+
+          {/* Live playhead dot */}
           <span
             className="rc-playhead-dot"
             style={{
@@ -239,7 +319,7 @@ export function TimelineDistribution({
             aria-hidden="true"
           />
 
-          {/* Clickable multi-modal peak buttons */}
+          {/* Clickable multi-modal peak buttons (sync highlight to 3D peaks) */}
           {data.peaks.map((peak) => {
             const xPct = Math.min(
               96,
@@ -257,6 +337,10 @@ export function TimelineDistribution({
                 style={{ left: `${xPct}%`, top: `${yPct}%` }}
                 aria-expanded={isSelected}
                 aria-label={`Peak at ${formatShortSec(peak.centerSec)}: ${peak.counts.total} interaction${peak.counts.total === 1 ? "" : "s"}, mostly ${categoryLabel(peak.dominantCategory)}`}
+                onMouseEnter={() => setHoveredPeakSec(peak.centerSec)}
+                onMouseLeave={() => setHoveredPeakSec(null)}
+                onFocus={() => setHoveredPeakSec(peak.centerSec)}
+                onBlur={() => setHoveredPeakSec(null)}
                 onClick={() => {
                   if (isSelected) {
                     setSelectedPeakId(null);
@@ -300,23 +384,26 @@ export function TimelineDistribution({
           <div className="rc-legend-items">
             <span className="rc-legend-item">
               <span className="rc-swatch rc-swatch--guess" aria-hidden="true" />
-              Guesses
+              Guesses · peaks
             </span>
             <span className="rc-legend-item">
               <span
                 className="rc-swatch rc-swatch--oracle"
                 aria-hidden="true"
               />
-              Oracle
+              Oracle · peaks
             </span>
             <span className="rc-legend-item">
-              <span className="rc-swatch rc-swatch--solve" aria-hidden="true" />
-              Solves
+              <span
+                className="rc-swatch-racer"
+                aria-hidden="true"
+              />
+              Solves · racers
             </span>
           </div>
-          {data.comparison.fasterThanPct !== null && (
+          {fasterThanPct !== null && (
             <span className="rc-legend-hint">
-              Faster than {data.comparison.fasterThanPct}%
+              Faster than {fasterThanPct}%
             </span>
           )}
         </div>

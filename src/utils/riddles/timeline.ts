@@ -31,12 +31,24 @@ export interface TimelinePeak {
   items: TimelineItem[];
 }
 
+export interface SolveRacer {
+  id: string;
+  solveSec: number;
+  actorHandle: string;
+  isSelf: boolean;
+  lane: number;
+  densityWeight: number;
+  phase: number;
+}
+
 export interface TimeComparison {
   solveCount: number;
   medianSolveSec: number | null;
   fastestSolveSec: number | null;
   fasterThanPct: number | null;
   activeClusterLabel: string | null;
+  overtakenCount: number;
+  nextRacerInSec: number | null;
 }
 
 export interface TimelineDistributionData {
@@ -49,6 +61,7 @@ export interface TimelineDistributionData {
   solve: number[];
   peaks: TimelinePeak[];
   items: TimelineItem[];
+  solveRacers: SolveRacer[];
   comparison: TimeComparison;
 }
 
@@ -313,14 +326,44 @@ export function buildTimelineDistribution(
   }
 
   // Comparative solve timing vs live elapsed timer
-  const solveSecs = items
+  const solveItems = items
     .filter((item) => item.category === "solve")
-    .map((item) => item.elapsedSec)
-    .sort((a, b) => a - b);
+    .sort((a, b) => a.elapsedSec - b.elapsedSec);
+  const solveSecs = solveItems.map((item) => item.elapsedSec);
+
+  const maxSolveDensity = Math.max(...solve, 0.001);
+  const passingLanes = [-1.95, 1.95, -1.2, 1.2, -2.4, 2.4, -1.58, 1.58];
+  const maxRacers = 28;
+  const sampledSolves: TimelineItem[] =
+    solveItems.length <= maxRacers
+      ? solveItems
+      : Array.from({ length: maxRacers }, (_, i) => {
+          const idx = Math.min(
+            solveItems.length - 1,
+            Math.round((i / (maxRacers - 1)) * (solveItems.length - 1)),
+          );
+          return solveItems[idx];
+        });
+
+  const solveRacers: SolveRacer[] = sampledSolves.map((item, idx) => {
+    const localDensity =
+      sampleCurveAt(xs, solve, item.elapsedSec) / maxSolveDensity;
+    return {
+      id: item.id,
+      solveSec: item.elapsedSec,
+      actorHandle: item.actorHandle,
+      isSelf: item.isSelf,
+      lane: passingLanes[idx % passingLanes.length],
+      densityWeight: Math.max(0.25, Math.min(1, localDensity)),
+      phase: (idx * 1.6180339) % (Math.PI * 2),
+    };
+  });
 
   let medianSolveSec: number | null = null;
   let fastestSolveSec: number | null = null;
   let fasterThanPct: number | null = null;
+  let overtakenCount = 0;
+  let nextRacerInSec: number | null = null;
 
   if (solveSecs.length > 0) {
     fastestSolveSec = solveSecs[0];
@@ -330,7 +373,11 @@ export function buildTimelineDistribution(
         ? solveSecs[mid]
         : (solveSecs[mid - 1] + solveSecs[mid]) / 2;
     const slowerCount = solveSecs.filter((s) => s > liveElapsedSec).length;
+    overtakenCount = solveSecs.length - slowerCount;
     fasterThanPct = Math.round((slowerCount / solveSecs.length) * 100);
+    const nextSolve = solveSecs.find((s) => s > liveElapsedSec);
+    nextRacerInSec =
+      nextSolve !== undefined ? Math.max(0, nextSolve - liveElapsedSec) : null;
   }
 
   let activeClusterLabel: string | null = null;
@@ -361,12 +408,15 @@ export function buildTimelineDistribution(
     solve,
     peaks,
     items,
+    solveRacers,
     comparison: {
       solveCount: solveSecs.length,
       medianSolveSec,
       fastestSolveSec,
       fasterThanPct,
       activeClusterLabel,
+      overtakenCount,
+      nextRacerInSec,
     },
   };
 }
@@ -376,4 +426,14 @@ export function sampleTotalHeightAt(
   sec: number,
 ): number {
   return sampleCurveAt(data.xs, data.total, sec);
+}
+
+export function sampleCategoryHeightAt(
+  data: TimelineDistributionData,
+  category: InteractionCategory,
+  sec: number,
+): number {
+  if (category === "guess") return sampleCurveAt(data.xs, data.guess, sec);
+  if (category === "oracle") return sampleCurveAt(data.xs, data.oracle, sec);
+  return sampleCurveAt(data.xs, data.solve, sec);
 }

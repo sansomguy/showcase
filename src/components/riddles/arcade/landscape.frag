@@ -3,6 +3,7 @@ precision highp float;
 uniform vec2 resolution;
 uniform vec4 motion;
 uniform vec4 panel;
+uniform vec4 race;
 uniform float horizon;
 out vec4 pixel;
 
@@ -28,19 +29,19 @@ vec3 stars(vec2 coord, float scale) {
 
 vec3 sky(vec2 uv, vec2 pos) {
   float above = uv.y - horizon;
-  float ratio = resolution.x / resolution.y;
-  float sideWidth = .5 * (1. - panel.z / resolution.x);
-  float sunX = clamp(1. - sideWidth * .53, .805, .906);
-  float radius = min(.148, max(.07, sideWidth * .43) * ratio);
-  vec2 sun = vec2((uv.x - sunX) * ratio, above - .258) / radius;
+  float ratio = resolution.x / max(1., resolution.y);
+  float sideWidth = .5 * (1. - panel.z / max(1., resolution.x));
+  float sunX = clamp(1. - sideWidth * .53, .79, .90);
+  float radius = min(.142, max(.068, sideWidth * .42) * ratio);
+  vec2 sun = vec2((uv.x - sunX) * ratio, above - .215) / radius;
   float dist = length(sun);
   vec3 color = vec3(.018, .009, .078);
-  color += vec3(.19,.013,.41) * exp(-above * 5.);
-  color += vec3(.53,.026,.26) * exp(-above * 11.);
+  color += vec3(.19,.013,.41) * exp(-above * 5.2);
+  color += vec3(.53,.026,.26) * exp(-above * 11.5);
   color += vec3(.35,.035,.35) * exp(-dist * .94);
-  color += stars(pos + vec2(motion.y * 4.,0.), 38.) * .85;
+  color += stars(pos + vec2(motion.y * 5.,0.), 38.) * .85;
   color += stars(pos * 1.5, 23.) * .32;
-  float edge = 1. / (resolution.y * radius);
+  float edge = 1. / max(1., resolution.y * radius);
   float stripes = sun.y + .12;
   float gap = clamp(.25 - stripes*.41, 0., .75);
   float band = smoothstep(gap - edge * 6., gap + edge * 6., fract(stripes * 8.));
@@ -52,37 +53,60 @@ vec3 sky(vec2 uv, vec2 pos) {
 }
 
 vec3 road(vec2 uv) {
-  float depth = max(.001, (horizon - uv.y) / horizon);
-  float x = (uv.x - .5) * resolution.x / resolution.y;
-  float z = 1. / (.09 + depth);
-  vec2 grid = vec2((x - motion.y * .014) * 4.6 * z, z * 2.85 + motion.x);
-  vec2 widths = max(fwidth(grid),vec2(.0001));
+  float aspect = resolution.x / max(1., resolution.y);
+  float depth = max(.008, (horizon - uv.y) / horizon);
+  float z = 1. / depth;
+  float camX = motion.y * .55;
+  float worldX = (uv.x - .5) * aspect * 4.2 * z + camX;
+  float scroll = race.y > 0. ? race.x * race.y * 2.2 : motion.x * 2.0;
+  vec2 grid = vec2(worldX, z * 2.2 + scroll);
+  vec2 widths = max(fwidth(grid), vec2(.0001));
   vec2 lines = abs(fract(grid - .5) - .5) / widths;
-  float line = min(lines.x,lines.y);
-  float intensity = .8 * exp(-line * line * 1.25) + .24 * exp(-line*.25);
-  vec3 color = vec3(.022,.008,.089) + vec3(.17,.03,.38) * exp(-depth*6.);
-  vec3 tint = mix(vec3(.21,.17,.95),vec3(.047,.58,1.), smoothstep(.18,.95,depth));
-  tint = mix(tint,vec3(.88,.04,.47), smoothstep(.32,.8,abs(x))*.65);
-  color += tint * intensity * (.83 - depth * .38 + motion.z * .35);
-  // Twin luminous rails and a wave of reflected light through the grid.
-  float rail = abs(abs(grid.x) - 3.) / widths.x;
-  color += vec3(.035,.72,1.) * (exp(-rail*.9) + .25 * exp(-rail*.072));
-  float reflection = 4. + .6 * sin(motion.w * .8);
-  color += vec3(.75,.01,.43) * exp(-abs(z * 2.85 - reflection) * 1.2) * intensity;
-  return color + vec3(.85,.11,.66) * exp(-depth * 105.);
+  float line = min(lines.x, lines.y);
+  float fog = exp(-max(0., z - 2.4) * .045);
+  float intensity = (.82 * exp(-line * line * 1.25) + .24 * exp(-line * .25)) * fog;
+
+  vec3 color = vec3(.022,.008,.089) + vec3(.18,.03,.40) * exp(-depth * 5.8);
+  vec3 tint = mix(vec3(.21,.17,.95), vec3(.047,.58,1.), smoothstep(.15,.92,depth));
+  tint = mix(tint, vec3(.88,.04,.47), smoothstep(2.85, 9.5, abs(worldX)) * .68);
+  color += tint * intensity * (.84 - depth * .32 + motion.z * .35);
+
+  // Subtle center lane guide so player chevron & overtaking lanes read clearly
+  float centerGuide = abs(worldX) / max(widths.x, .001);
+  float dash = smoothstep(.15, .4, fract(grid.y * .5));
+  color += vec3(.16,.65,1.) * exp(-centerGuide * 1.6) * .22 * dash * fog;
+
+  // Twin luminous highway rails flanking the racing corridor at worldX = +-2.85
+  float rail = abs(abs(worldX) - 2.85) / max(widths.x, .001);
+  vec3 railTint = mix(vec3(.04,.74,1.), vec3(1.,.74,.22), race.z * .45);
+  color += railTint * (exp(-rail * .95) + .24 * exp(-rail * .085)) * (.55 + .45 * fog);
+
+  // Reflected neon wave sweeping down the highway
+  float reflection = 7.5 + 1.4 * sin(motion.w * .85);
+  color += vec3(.75,.02,.46) * exp(-abs(z - reflection) * .35) * intensity * .9;
+
+  // Warm amber urgency glow near foreground when a solve racer is closing in behind you
+  float approachGlow = race.z * smoothstep(.42, 1., depth) * exp(-abs(worldX) * .24);
+  color += vec3(1.,.58,.12) * approachGlow * .34;
+
+  // Celebratory cyan finish shimmer when solved
+  color += vec3(.12,.92,.85) * race.w * exp(-depth * 7.0) * .24;
+
+  return color + vec3(.88,.14,.68) * exp(-depth * 92.);
 }
 
 void main() {
   vec2 p = gl_FragCoord.xy;
   vec2 uv = p / resolution;
-  vec3 color = uv.y < horizon ? road(uv) : sky(uv,p);
-  // Pulse along the cabinet outline in screen space, including when it scrolls.
+  vec3 color = uv.y < horizon ? road(uv) : sky(uv, p);
+  // Subtle reactive pulse along the translucent cabinet perimeter
   vec2 offset = p - panel.xy;
   vec2 q = abs(offset) - panel.zw * .5;
-  float nearEdge = length(max(q,vec2(0.)));
-  float pulse = pow(.5 + .5 * sin(offset.y*.014 + motion.w * 1.4), 6.);
-  vec3 glow = mix(vec3(.015,.69,1.),vec3(1.,.022,.58),smoothstep(-.2,.2,uv.x-.5));
-  color += glow * (.09 + .28*pulse + .18*motion.z) * exp(-nearEdge*.04);
-  color *= 1. - .24 * dot(uv-.5,uv-.5);
-  pixel = vec4(color,1.);
+  float nearEdge = length(max(q, vec2(0.)));
+  float pulse = pow(.5 + .5 * sin(offset.y * .014 + motion.w * 1.4), 6.);
+  vec3 glow = mix(vec3(.015,.69,1.), vec3(1.,.022,.58), smoothstep(-.2,.2,uv.x - .5));
+  glow = mix(glow, vec3(1.,.76,.24), race.z * .35);
+  color += glow * (.07 + .22 * pulse + .16 * motion.z) * exp(-nearEdge * .045);
+  color *= 1. - .22 * dot(uv - .5, uv - .5);
+  pixel = vec4(color, 1.);
 }
